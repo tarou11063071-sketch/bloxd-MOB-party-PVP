@@ -20,7 +20,7 @@ const CFG = {
     lobby: {
       name: "ロビー", origin: [0, 80, 0], half: 16, top: 12,
       spawn: [0, 1, 11], look: [0, 0, -1],
-      gacha: { single: [-5, 1, 0], event: [0, 1, 0], ten: [5, 1, 0] },
+      gacha: { single: [-5, 1, 0], event: [0, 1, 0], ten: [5, 1, 0], move: [0, 1, -8] },
       npcGear: { pos: [-10.5, 1, -4], yaw: Math.PI / 2 },
       npcEnchant: { pos: [-10.5, 1, 6.5], yaw: Math.PI / 2 },
       // 1位, 2位, 3位 の展示位置
@@ -97,10 +97,10 @@ const CFG = {
     { name: "ムーンストーン級防具", set: "Astral", cost: 14000, takeMul: 0.9 },
   ],
   armorParts: [[46, "Helmet"], [47, "Chestplate"], [48, "Gauntlets"], [49, "Leggings"], [50, "Boots"]],
-  slots: { weapon: 0, skill: [1, 2], menu: 8 },
+  slots: { weapon: 0, skill: [1, 2], order: 3, menu: 8 },
   menuItem: "Stick",       // 本は「本を開く」動作が優先されるため使えない
   // 出撃中だけ配るアイテム (右クリックしても本家の効果が出ない素材を使う)
-  battleItems: { skill: ["Moonstone Fragment", "Diamond Fragment"], back: "Wooden Key" },
+  battleItems: { skill: ["Moonstone Fragment", "Diamond Fragment"], order: "Iron Fragment", back: "Wooden Key" },
 
   // ---------- エンチャント (費用 = cost x 次のレベル) ----------
   enchants: {
@@ -125,7 +125,10 @@ const CFG = {
   gacha: {
     cost1: 100, cost10: 900, gemCost1: 100, gemCost10: 900,
     pityEpic: 30, pityLegendary: 100, cooldownMs: 700,
-    maxShowMeshes: 60,        // 演出用メッシュの合計上限 (超えた分は粒子だけになる)
+    moveShare: 0.2,           // 普通のガチャ1回が、モブの代わりに技になる割合 (最初の1体を引くまでは必ずモブ)
+    // 技ガチャ: 10連だけ。pity 回以内に Epic 以上が出る
+    move: { cost10: 100, pity: 10 },
+    maxShowMeshes: 44,        // 演出用メッシュの合計上限 (超えた分は粒子だけになる)
     // イベントガチャ: periodMs ごとに list が順番に入れ替わる (1日 = 日本時間の朝9時)
     event: {
       cost1: 150, cost10: 1350, gemCost1: 150, gemCost10: 1350,
@@ -175,28 +178,54 @@ const CFG = {
   },
   // 特性: Mul は getMobStats() に反映。ownerSpeed / lifesteal / regenPerSec は戦闘中に参照する
   traits: {
-    brave: { name: "攻撃特化", desc: "攻撃と必殺技+15%", atkMul: 1.15, skillMul: 1.15 },
-    ironwall: { name: "鉄壁", desc: "受けるダメージ-20%", takenMul: 0.8 },
-    swift: { name: "俊足", desc: "主人と相棒が加速", spdMul: 1.15, ownerSpeed: 1 },
-    vampire: { name: "吸血", desc: "攻撃命中で主人を回復", lifesteal: 0.1 },
-    regen: { name: "再生", desc: "主人と相棒が自動回復", regenPerSec: 0.01 },
-    spirit: { name: "闘志", desc: "必殺技CT-20%", cdMul: 0.8 },
+    brave: { name: "もえるとうし", desc: "攻撃と必殺技+15%", atkMul: 1.15, skillMul: 1.15 },
+    ironwall: { name: "がんこなからだ", desc: "受けるダメージ-20%", takenMul: 0.8 },
+    swift: { name: "かぜのあしどり", desc: "主人と相棒が加速", spdMul: 1.15, ownerSpeed: 1 },
+    vampire: { name: "いのちすい", desc: "攻撃命中で主人を回復", lifesteal: 0.1 },
+    regen: { name: "わきでるちから", desc: "主人と相棒が自動回復", regenPerSec: 0.01 },
+    spirit: { name: "ひらめきごころ", desc: "技と必殺技の待ち時間-20%", cdMul: 0.8 },
+    guts: { name: "ピンチのいじ", desc: "HP3分の1以下で相棒の攻撃1.5倍", pinchMul: 1.5 },
   },
   // 必殺技: ダメージ = (power + 相棒の攻撃力 x scale) x 必殺技威力
   skills: {
-    shockwave: { name: "衝撃波", desc: "周囲にダメージと吹き飛ばし", cdMs: 14000, radius: 6, power: 10, scale: 1, push: 10 },
-    freeze: { name: "凍結波", desc: "周囲にダメージと強スロー", cdMs: 16000, radius: 6, power: 6, scale: 0.6, durationMs: 2500, level: 3 },
-    heal: { name: "ヒールパルス", desc: "主人と相棒を回復", cdMs: 18000, healFrac: 0.3 },
-    speed: { name: "スピードブースト", desc: "主人の速度とジャンプ強化", cdMs: 16000, durationMs: 4000, level: 2 },
-    thunder: { name: "サンダーボルト", desc: "視線の先に落雷", cdMs: 15000, range: 12, radius: 2.5, power: 18, scale: 1.6 },
-    poison: { name: "ポイズンミスト", desc: "周囲に継続ダメージ", cdMs: 17000, radius: 6, durationMs: 5000, power: 3, scale: 0.3 },
-    power: { name: "パワーチャージ", desc: "主人の攻撃力を強化", cdMs: 20000, durationMs: 5000, level: 2 },
+    shockwave: { name: "衝撃波", rarity: "common", desc: "周囲にダメージと吹き飛ばし", cdMs: 14000, radius: 6, power: 10, scale: 1, push: 10 },
+    freeze: { name: "凍結波", rarity: "epic", desc: "周囲にダメージと強スロー", cdMs: 16000, radius: 6, power: 6, scale: 0.6, durationMs: 2500, level: 3 },
+    heal: { name: "ヒールパルス", rarity: "common", desc: "主人と相棒を回復", cdMs: 18000, healFrac: 0.3 },
+    speed: { name: "スピードブースト", rarity: "rare", desc: "主人の速度とジャンプ強化", cdMs: 16000, durationMs: 4000, level: 2 },
+    thunder: { name: "サンダーボルト", rarity: "legendary", only: true, desc: "視線の先に落雷", cdMs: 15000, range: 12, radius: 2.5, power: 18, scale: 1.6 },
+    poison: { name: "ポイズンミスト", rarity: "rare", desc: "周囲に継続ダメージ", cdMs: 17000, radius: 6, durationMs: 5000, power: 3, scale: 0.3 },
+    power: { name: "パワーチャージ", rarity: "epic", only: true, desc: "主人の攻撃力を強化", cdMs: 20000, durationMs: 5000, level: 2 },
+  },
+
+  // 技: 1体につき3つまで付けられ、相棒が自動で使う。普通のガチャでも出る。only: true は技ガチャだけで出る (必殺技も同じ)
+  // ダメージの式は必殺技と同じ。range = 使える距離。pvpMax = 自動の技が人に与える1回の上限。技Lvが1上がるごとに威力と回復量が levelMul ずつ増える
+  moveRule: { slots: 3, maxLv: 5, levelMul: 0.08, gapMs: 2500, pvpMax: 30, starter: ["push", "rush", "song", "shockwave", "heal"], refund: 5 },
+  moves: {
+    push: { name: "どすこいアタック", type: "attack", rarity: "common", desc: "体当たりで相手を吹き飛ばす", fx: "hit", cdMs: 7000, range: 3.2, power: 3, scale: 0.6, push: 9 },
+    rush: { name: "れんだひっかき", type: "attack", rarity: "common", desc: "すばやく3回ひっかく", fx: "multi", cdMs: 7000, range: 3.2, power: 1, scale: 0.35, hits: 3 },
+    mud: { name: "べちゃどろボール", type: "attack", rarity: "common", desc: "離れた相手に泥を当てて遅くする", fx: "shot", cdMs: 8000, range: 9, power: 2, scale: 0.5, slowMs: 2000, level: 2, rgb: [130, 95, 60] },
+    burn: { name: "メラメラパンチ", type: "attack", rarity: "rare", desc: "殴ったあと3秒間燃やす", fx: "burn", cdMs: 9000, range: 3.2, power: 2, scale: 0.4, hits: 4 },
+    dash: { name: "いなずまとっしん", type: "attack", rarity: "rare", only: true, desc: "離れた相手のそばへ一瞬で移動して攻撃", fx: "dash", cdMs: 9000, range: 10, power: 4, scale: 0.8 },
+    fang: { name: "すいとりキバ", type: "attack", rarity: "rare", only: true, desc: "与えたダメージ分、主人と相棒を回復", fx: "fang", cdMs: 9000, range: 3.2, power: 4, scale: 0.8 },
+    stomp: { name: "ドッスンスタンプ", type: "attack", rarity: "epic", desc: "地面を踏みつけ、周囲をまとめて攻撃", fx: "area", cdMs: 11000, range: 3.6, radius: 4.5, power: 6, scale: 0.9, push: 7, rgb: [220, 190, 130] },
+    frost: { name: "カチコチブレス", type: "attack", rarity: "epic", only: true, desc: "冷たい息で相手とその周りを遅くする", fx: "area", cdMs: 11000, range: 7, radius: 3.5, power: 5, scale: 0.8, slowMs: 2500, level: 3, atTarget: true, rgb: [170, 225, 255] },
+    meteor: { name: "きらぼしメテオ", type: "attack", rarity: "legendary", only: true, desc: "星を落とす。離れた相手の周りにも届く", fx: "meteor", cdMs: 13000, range: 11, radius: 3.5, power: 9, scale: 1.3 },
+    giga: { name: "ギガントブレイク", type: "attack", rarity: "mythic", only: true, desc: "渾身の一撃で大きく吹き飛ばす", fx: "hit", cdMs: 14000, range: 3.6, power: 12, scale: 1.6, push: 14 },
+    song: { name: "げんきのうた", type: "support", rarity: "common", desc: "主人と相棒を少し回復", fx: "heal", cdMs: 12000, healFrac: 0.08 },
+    wind: { name: "おいかぜダッシュ", type: "support", rarity: "common", desc: "戦いの間、主人の足を速くする", fx: "speed", cdMs: 12000, durationMs: 3000, level: 1 },
+    guard: { name: "カチカチバリア", type: "support", rarity: "rare", desc: "4秒間、主人と相棒が受けるダメージ-25%", fx: "guard", cdMs: 14000, durationMs: 4000, takenMul: 0.75 },
+    cheer: { name: "がんばれエール", type: "support", rarity: "rare", only: true, desc: "5秒間、相棒の攻撃+30%", fx: "cheer", cdMs: 14000, durationMs: 5000, atkMul: 1.3 },
+    rain: { name: "いやしのしずく", type: "support", rarity: "epic", desc: "5秒かけて主人と相棒を回復", fx: "rain", cdMs: 16000, healFrac: 0.035, hits: 5 },
+    vine: { name: "ぐるぐるツタ", type: "support", rarity: "epic", only: true, desc: "周囲の敵の足を2.5秒止めかける", fx: "vine", cdMs: 15000, radius: 6, durationMs: 2500, level: 3 },
+    fight: { name: "ファイトコール", type: "support", rarity: "legendary", only: true, desc: "4秒間、主人の攻撃力を強化", fx: "fight", cdMs: 17000, durationMs: 4000, level: 1 },
+    pray: { name: "ふしぎなおいのり", type: "support", rarity: "mythic", only: true, desc: "主人と相棒を大きく回復し、4秒間ダメージ-25%", fx: "pray", cdMs: 18000, healFrac: 0.2, durationMs: 4000, takenMul: 0.75 },
   },
 
   // ---------- 戦闘 ----------
   battle: {
     aiEveryTicks: 4,          // 相棒と敵の思考間隔
     seek: 12,                 // 主人からこの範囲の敵を狙う
+    orderRange: 24,           // 指示モード: 狙える距離と、待機させたまま離れられる距離
     followDist: 10, warpDist: 14,   // これ以上離れたら主人のもとへ戻る / ワープする
     attackMs: 1200, reach: 2.8, runSpeed: 5.2,
     rangedReach: { "Draugr Skeleton": 9, "Frost Skeleton": 9 },
@@ -507,8 +536,33 @@ function newData() {
     aura: 0,
     mobs: [], nextUid: 1, party1: null, party2: [],
     bestWave: 0,
+    moves: starterMoves(),   // 持っている技と必殺技。名前 -> 技Lv
+    pityMove: 0,
+    manual: false,           // 相棒の動き。false = 自動 / true = 指示を出す
     pityEvent: 0,  // イベントの目玉モブを最後に引いてからの回数
   };
+}
+
+// 技と必殺技をまとめて名前で引く
+const ownKey = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+function moveDef(k) { return ownKey(CFG.moves, k) ? CFG.moves[k] : ownKey(CFG.skills, k) ? CFG.skills[k] : null; }
+function moveType(k) { return CFG.moves[k] ? CFG.moves[k].type : "ult"; }
+const MOVE_TYPE_NAMES = { attack: "攻撃技", support: "サポート技", ult: "必殺技" };
+function starterMoves() {
+  const o = {};
+  for (const k of CFG.moveRule.starter) o[k] = 1;
+  return o;
+}
+function moveLvMul(d, k) { return 1 + ((d.moves[k] || 1) - 1) * CFG.moveRule.levelMul; }
+
+// 持っている技だけを、重なりなしで3枠に並べる。一度も編成していなければ最初の技を付ける
+function cleanMoves(d, list) {
+  const src = Array.isArray(list) ? list : ["push", "rush", "song"], out = [];
+  for (let i = 0; i < CFG.moveRule.slots; i++) {
+    const k = src[i];
+    out.push(typeof k === "string" && ownKey(CFG.moves, k) && d.moves[k] && out.indexOf(k) < 0 ? k : null);
+  }
+  return out;
 }
 
 // 保存文字列を短くするため、モブだけは配列に詰める
@@ -516,7 +570,7 @@ function packData(d) {
   const o = Object.assign({}, d);
   o.mobs = d.mobs.map(function (m) {
     return [m.uid, m.typeId, m.lv, m.stars, m.shards, m.statPoints,
-      [m.stats.hp, m.stats.atk, m.stats.def, m.stats.spd], m.traitId, m.skillId, m.xp, m.sorties, m.kills];
+      [m.stats.hp, m.stats.atk, m.stats.def, m.stats.spd], m.traitId, m.skillId, m.xp, m.sorties, m.kills, m.moves];
   });
   return JSON.stringify(o);
 }
@@ -546,7 +600,7 @@ function unpackData(raw) {
   const s = JSON.parse(raw);
   if (!s || typeof s !== "object") throw new Error("invalid save");
   const d = newData();
-  for (const k of ["coins", "gems", "kills", "deaths", "wins", "pity", "pityEpic", "pityEvent", "bestWave"]) d[k] = int(s[k], d[k], 0, 1e12);
+  for (const k of ["coins", "gems", "kills", "deaths", "wins", "pity", "pityEpic", "pityEvent", "pityMove", "bestWave"]) d[k] = int(s[k], d[k], 0, 1e12);
   d.rating = int(s.rating, d.rating, 0, 1e6);
   d.weaponTier = int(s.weaponTier, d.weaponTier, 0, CFG.weapons.length - 1);
   d.armorTier = int(s.armorTier, d.armorTier, 0, CFG.armors.length - 1);
@@ -556,7 +610,12 @@ function unpackData(raw) {
     const perks = cleanPerks(s.tableEnchants && s.tableEnchants[slot]);
     if (Object.keys(perks).length) d.tableEnchants[slot] = perks;
   }
+  d.manual = s.manual === true;
   d.aura = int(s.aura, 0, 0, 1e6);
+  if (s.moves && typeof s.moves === "object") {
+    d.moves = {};
+    for (const k of Object.keys(s.moves)) if (moveDef(k)) d.moves[k] = int(s.moves[k], 1, 1, CFG.moveRule.maxLv);
+  }
   let maxUid = 0;
   for (const a of Array.isArray(s.mobs) ? s.mobs : []) {
     if (!Array.isArray(a) || !CFG.mobs[a[1]]) continue;
@@ -570,7 +629,9 @@ function unpackData(raw) {
       traitId: CFG.traits[a[7]] ? a[7] : Object.keys(CFG.traits)[0],
       skillId: CFG.skills[skill] ? skill : Object.keys(CFG.skills)[0],
       xp: int(a[9], 0, 0, 1e9), sorties: int(a[10], 0, 0, 1e9), kills: int(a[11], 0, 0, 1e9),
+      moves: cleanMoves(d, a[12]),
     };
+    if (!d.moves[m.skillId]) d.moves[m.skillId] = 1;     // 技ガチャができる前から付いていた必殺技
     if (findMob(d, m.uid)) continue;
     d.mobs.push(m);
     maxUid = Math.max(maxUid, int(Number(m.uid.slice(2)), 0, 0, 1e9));
@@ -585,7 +646,7 @@ function unpackData(raw) {
 function loadPlayer(id) {
   const p = {
     d: null, dbId: null, canSave: true, dirtyAt: 0, area: null, mode: null, room: null, menu: null, sel: null,
-    lastAlt: 0, gachaUntil: 0, show: null, gateUntil: 0, hudSig: "", boardSig: "",
+    lastAlt: 0, useSide: "", useAt: 0, gachaUntil: 0, show: null, gateUntil: 0, hudSig: "", boardSig: "",
     b: null,                       // 出撃中だけある戦闘状態 (startBattle)
     solo: null, queue: 0, quitAt: 0, callUntil: 0, outSecs: 0,
   };
@@ -662,7 +723,7 @@ function armorItem(tier, part) {
 
 // このゲームが配る全アイテム (再配布時に古い装備を消すため)。Book は以前の版のメニュー用
 const MANAGED_ITEMS = {};
-["Book", CFG.menuItem, CFG.battleItems.back].concat(CFG.battleItems.skill).forEach(function (n) { MANAGED_ITEMS[n] = true; });
+["Book", CFG.menuItem, CFG.battleItems.back, CFG.battleItems.order].concat(CFG.battleItems.skill).forEach(function (n) { MANAGED_ITEMS[n] = true; });
 CFG.weapons.forEach(function (w) { MANAGED_ITEMS[w.item] = true; });
 CFG.armors.forEach(function (a, tier) {
   CFG.armorParts.forEach(function (p) { if (a.set) MANAGED_ITEMS[armorItem(tier, p[1])] = true; });
@@ -758,9 +819,23 @@ function givePlayerGear(id) {
     });
   }
   if (p.b) for (let i = 0; i < p.b.party.length; i++) giveSkillItem(id, i);
-  const pas = p.b ? p.b.passive : { deal: 0, take: 0 };
+  if (p.b && d.manual) {
+    api.setItemSlot(id, CFG.slots.order, CFG.battleItems.order, null, {
+      customDisplayName: "相棒への指示", customDescription: "右クリック: 敵を見て攻撃、地面を見て移動して待機 / しゃがんで右クリック: ついてくる",
+    });
+  }
   // 台に装備を入れられるよう、ロビーでは持ち物を動かせるようにする
-  api.setClientOptions(id, { inventoryItemsMoveable: !p.mode || isAdmin(id), dealingDamageMultiplier: w.dealMul * (1 + pas.deal), receivingDamageMultiplier: a.takeMul * (1 - pas.take) });
+  api.setClientOptions(id, { inventoryItemsMoveable: !p.mode || isAdmin(id) });
+  applyDamageMul(id);
+}
+
+// 主人が与える / 受けるダメージの倍率
+function applyDamageMul(id) {
+  const p = PL[id], pas = p.b ? p.b.passive : { deal: 0, take: 0 }, guard = p.b && p.b.guardUntil ? p.b.guardMul : 1;
+  api.setClientOptions(id, {
+    dealingDamageMultiplier: CFG.weapons[p.d.weaponTier].dealMul * (1 + pas.deal),
+    receivingDamageMultiplier: CFG.armors[p.d.armorTier].takeMul * (1 - pas.take) * guard,
+  });
 }
 
 function gearChanged(id) {
@@ -895,6 +970,34 @@ function findMob(d, uid) { return d.mobs.find(function (m) { return m.uid === ui
 
 function mobTitle(m) { return CFG.mobs[m.typeId].name + " Lv" + m.lv + " ★" + m.stars; }
 
+// 持っている技の一覧。type: "attack" / "support" / "ult" / 省略で3枠に付けられる技すべて。珍しい順
+function ownedMoves(d, type) {
+  const order = function (k) { return CFG.gacha.rarities[moveDef(k).rarity].order; };
+  return Object.keys(d.moves).filter(function (k) { return type ? moveType(k) === type : moveType(k) !== "ult"; })
+    .sort(function (a, b) { return order(b) - order(a) || d.moves[b] - d.moves[a]; });
+}
+
+// 枠 slot に技を入れる。ほかの枠に付いていたら入れ替える
+function setMove(id, m, slot, key) {
+  const from = key ? m.moves.indexOf(key) : -1;
+  if (from >= 0) m.moves[from] = m.moves[slot];
+  m.moves[slot] = key;
+  markDirty(id);
+  sound(id, "uiClick");
+}
+
+// 構成をまとめて決める。plan は3枠の種類
+function planMoves(id, m, plan) {
+  const d = PL[id].d, used = [];
+  for (const type of plan) {
+    const k = ownedMoves(d, type).concat(ownedMoves(d)).find(function (x) { return used.indexOf(x) < 0; });
+    used.push(k || null);
+  }
+  m.moves = used;
+  markDirty(id);
+  sound(id, "exp_levelup");
+}
+
 // 被りは欠片+1。戻り値 { isNew, mob }
 function grantMob(id, typeId) {
   const p = PL[id], d = p.d;
@@ -907,7 +1010,8 @@ function grantMob(id, typeId) {
   const mob = {
     uid: "m_" + d.nextUid++, typeId: typeId, lv: 1, stars: 1, shards: 0,
     statPoints: CFG.growth.startPoints, stats: { hp: 0, atk: 0, def: 0, spd: 0 },
-    traitId: pick(Object.keys(CFG.traits)), skillId: pick(Object.keys(CFG.skills)), xp: 0, sorties: 0, kills: 0,   // 出撃回数と、一緒に倒した数
+    traitId: pick(Object.keys(CFG.traits)), skillId: pick(ownedMoves(d, "ult")), xp: 0, sorties: 0, kills: 0,   // 出撃回数と、一緒に倒した数
+    moves: cleanMoves(d, null),
   };
   d.mobs.push(mob);
   if (!d.party1) d.party1 = mob.uid;           // 初めてのモブは自動で編成する
@@ -930,7 +1034,7 @@ function getMobStats(m) {
     hp: Math.round(v.hp), atk: Math.round(v.atk * 10) / 10, def: Math.round(v.def * 10) / 10,
     spd: Math.round(Math.min(v.spd, g.spdCap) * 100) / 100,
     damageTakenMul: 100 / (100 + v.def) * (t.takenMul || 1),
-    lifesteal: t.lifesteal || 0, regenPerSec: t.regenPerSec || 0, ownerSpeed: t.ownerSpeed || 0,
+    lifesteal: t.lifesteal || 0, regenPerSec: t.regenPerSec || 0, pinchMul: t.pinchMul || 1, cdMul: t.cdMul || 1, ownerSpeed: t.ownerSpeed || 0,
     skillMul: (t.skillMul || 1) * (1 + (m.stars - 1) * 0.05),
     passive: { hp: Math.round(Math.min(30, v.hp / 30)), deal: Math.min(0.15, v.atk / 600), take: Math.min(0.15, v.def / 700) },
     skillId: m.skillId, skillCdMs: Math.round(s.cdMs * (t.cdMul || 1)),
@@ -1069,8 +1173,9 @@ function resetStats(id, m) {
 // field: "traitId" / "skillId"。key を省略するとランダム
 function setMobChoice(id, m, field, key) {
   const table = field === "traitId" ? CFG.traits : CFG.skills;
+  const keys = field === "traitId" ? Object.keys(table) : ownedMoves(PL[id].d, "ult");
   const isRandom = !key;
-  if (isRandom) key = pick(Object.keys(table).filter(function (k) { return k !== m[field]; }));
+  if (isRandom) key = pick(keys.filter(function (k) { return k !== m[field]; })) || m[field];
   m[field] = key;
   markDirty(id);
   sound(id, isRandom ? "harp_pling" : "uiClick");
@@ -1131,13 +1236,42 @@ function rollMob(d, kind) {
 }
 
 function gachaCost(kind, times, currency) {
+  if (kind === "move") return CFG.gacha.move.cost10;
   const g = kind === "event" ? CFG.gacha.event : CFG.gacha;
   return currency === "gems" ? (times === 10 ? g.gemCost10 : g.gemCost1) : (times === 10 ? g.cost10 : g.cost1);
 }
 
-// kind: "normal" / "event"
+// 技ガチャ1回分。同じ技なら技Lvが上がり、最大ならコインを返す
+const MOVES_BY_RARITY = {};
+for (const k of Object.keys(CFG.moves).concat(Object.keys(CFG.skills))) {
+  const r = moveDef(k).rarity;
+  (MOVES_BY_RARITY[r] = MOVES_BY_RARITY[r] || []).push(k);
+}
+function inNormalGacha(k) { return !moveDef(k).only; }
+// special = 技ガチャ。普通のガチャでは only の技が出ず、技ガチャの天井も進まない
+function drawMove(id, special) {
+  const d = PL[id].d, table = CFG.gacha.rarities, sure = special && ++d.pityMove >= CFG.gacha.move.pity;
+  const pool = function (r) { return MOVES_BY_RARITY[r].filter(function (k) { return special || inNormalGacha(k); }); };
+  const keys = Object.keys(table).filter(function (r) { return pool(r).length && (!sure || table[r].order >= 2); });
+  let roll = Math.random() * keys.reduce(function (a, k) { return a + table[k].rate; }, 0);
+  const rarity = keys.find(function (k) { return (roll -= table[k].rate) < 0; }) || keys[0];
+  if (special && table[rarity].order >= 2) d.pityMove = 0;
+  const key = pick(pool(rarity)), def = moveDef(key), lv = d.moves[key] || 0;
+  let note = "新規入手";
+  if (lv >= CFG.moveRule.maxLv) {
+    d.coins += CFG.moveRule.refund;
+    note = "技Lv最大: " + CFG.moveRule.refund + "コイン返却";
+  } else {
+    d.moves[key] = lv + 1;
+    if (lv) note = "技Lv" + (lv + 1) + " になった";
+  }
+  return { name: def.name, rarity: table[rarity], isNew: !lv, note: MOVE_TYPE_NAMES[moveType(key)] + " / " + note };
+}
+
+// kind: "normal" / "event" / "move"
 function doGacha(id, kind, times, currency) {
   const p = PL[id], g = CFG.gacha, now = api.now();
+  if (kind === "move") times = 10;
   if (p.show) {                                   // 演出中にもう一度押したら結果まで飛ばす
     if (now - p.show.at > 800) finishShow(id, true);
     return;
@@ -1150,19 +1284,25 @@ function doGacha(id, kind, times, currency) {
   }
   const results = [];
   for (let i = 0; i < times; i++) {
+    if (kind === "move" || (kind === "normal" && p.d.mobs.length && Math.random() < g.moveShare)) {
+      results.push(drawMove(id, kind === "move"));
+      continue;
+    }
     const typeId = rollMob(p.d, kind), def = CFG.mobs[typeId], res = grantMob(id, typeId);
     results.push({ name: def.name, rarity: g.rarities[def.rarity], isNew: res.isNew, shards: res.mob.shards });
   }
-  const msg = [(kind === "event" ? currentEvent().name + " " : "ガチャ ") + times + "回の結果\n"];
+  const msg = [(kind === "event" ? currentEvent().name + " " : kind === "move" ? "技ガチャ " : "ガチャ ") + times + "回の結果\n"];
   for (const r of results) {
     msg.push({ str: "[" + r.rarity.name + "] " + r.name, style: { color: r.rarity.color } });
-    msg.push(r.isNew ? " 新規入手\n" : " 所持済み: 欠片+1 (計" + r.shards + ")\n");
+    if (r.note) msg.push(" " + r.note + "\n");
+    else msg.push(r.isNew ? " 新規入手\n" : " 所持済み: 欠片+1 (計" + r.shards + ")\n");
   }
-  msg.push({ str: "Epic以上確定まで " + (g.pityEpic - p.d.pityEpic) + "回 / Legendary以上確定まで " + (g.pityLegendary - p.d.pity) + "回" +
+  if (kind === "move") msg.push({ str: "Epic以上確定まで " + (g.move.pity - p.d.pityMove) + "回。技は育成メニューの「技の構成」で付けられます", style: { color: COL.dim } });
+  else msg.push({ str: "Epic以上確定まで " + (g.pityEpic - p.d.pityEpic) + "回 / Legendary以上確定まで " + (g.pityLegendary - p.d.pity) + "回" +
     (kind === "event" ? " / " + CFG.mobs[currentEvent().pickup[0]].name + "確定まで " + (g.event.pity - p.d.pityEvent) + "回" : ""), style: { color: COL.dim } });
   savePlayer(id);   // 抽選結果は即保存 (入り直しによる引き直しや、演出中の退出による損を防ぐ)
   updateHud(id);
-  startShow(id, kind === "event" ? "event" : times === 10 ? "ten" : "single", results, msg);
+  startShow(id, kind === "event" || kind === "move" ? kind : times === 10 ? "ten" : "single", results, msg);
 }
 
 // ---------- ガチャ演出 ----------
@@ -1198,7 +1338,7 @@ function startShow(id, machine, results, msg) {
   };
 
   sound(id, "suspenseRiser", results.length > 1 ? 1 : 1.3);
-  bigText(id, machine === "event" ? currentEvent().name : results.length > 1 ? "10連ガチャ" : "ガチャ", 450, COL.white);
+  bigText(id, machine === "event" ? currentEvent().name : (machine === "move" ? "技ガチャ" : results.length > 1 ? "10連ガチャ" : "ガチャ"), 450, COL.white);
   burst([base[0], base[1] + 2.4, base[2]], [255, 255, 255], 30, 0.3, "glint", 1.2);
   // Legendary 以上の6割で、始まった直後に予告が入る
   if (top >= 3 && Math.random() < 0.6) {
@@ -1395,9 +1535,10 @@ function createFixtures() {
   FIX.rankSig = [];
   FIX.handles = {};
   const machines = {
-    single: { body: [205, 45, 55], capsules: 6, title: "単発ガチャ", sub: "右クリック " + CFG.gacha.cost1 + "コイン", prompt: "単発ガチャ (" + CFG.gacha.cost1 + "コイン)" },
+    single: { body: [205, 45, 55], capsules: 6, title: "単発ガチャ", sub: "クリック " + CFG.gacha.cost1 + "コイン", prompt: "単発ガチャ (" + CFG.gacha.cost1 + "コイン)" },
     event: { body: [120, 50, 190], capsules: 12, title: "イベントガチャ", sub: "", prompt: "イベントガチャ (" + CFG.gacha.event.cost1 + "コイン / しゃがみで10連)" },
-    ten: { body: [35, 95, 215], capsules: 10, title: "10連ガチャ", sub: "右クリック " + CFG.gacha.cost10 + "コイン", prompt: "10連ガチャ (" + CFG.gacha.cost10 + "コイン)" },
+    move: { body: [25, 150, 120], capsules: 5, title: "技ガチャ (10連)", sub: "クリック " + CFG.gacha.move.cost10 + "コイン", prompt: "技ガチャ10連 (" + CFG.gacha.move.cost10 + "コイン)" },
+    ten: { body: [35, 95, 215], capsules: 10, title: "10連ガチャ", sub: "クリック " + CFG.gacha.cost10 + "コイン", prompt: "10連ガチャ (" + CFG.gacha.cost10 + "コイン)" },
   };
   for (const key in machines) {
     const m = machines[key], g = toWorld("lobby", L.gacha[key]);
@@ -1438,7 +1579,7 @@ function createFixtures() {
     return id;
   };
   L.gates.forEach(function (gate, i) {
-    const id = sign([gate.x + 0.5, 4.1, -13.9], [2.6, 0.5, 0.15], gate.color + " Concrete", (i + 1) + ". " + CFG.modes[gate.mode].name, "色の床に乗るか右クリックで出撃");
+    const id = sign([gate.x + 0.5, 4.1, -13.9], [2.6, 0.5, 0.15], gate.color + " Concrete", (i + 1) + ". " + CFG.modes[gate.mode].name, "色の床に乗るかクリックで出撃");
     if (id === null) return;
     FIX.gates[id] = gate.mode;
     setInteractAll(id, "出撃する");
@@ -1452,7 +1593,7 @@ function createFixtures() {
       if (id === null) return;
       FIX.duel[id] = i + 1;
       setInteractAll(id, (i + 1) + "体戦の対戦相手を探す");
-      setLabelAll(id, (i + 1) + "体戦に参加", "右クリック / !duel " + (i + 1), COL.white);
+      setLabelAll(id, (i + 1) + "体戦に参加", "クリック / !duel " + (i + 1), COL.white);
     });
   }
   FIX.ready = true;
@@ -1464,7 +1605,7 @@ function updateEventSign() {
   const ev = currentEvent();
   if (!FIX.eventSign || FIX.eventName === ev.name) return;
   FIX.eventName = ev.name;
-  setLabelAll(FIX.eventSign, "イベントガチャ: " + ev.name, "ピックアップ " + eventPickupText(ev) + " / 右クリック " + CFG.gacha.event.cost1 + "コイン / しゃがみで10連", ev.color);
+  setLabelAll(FIX.eventSign, "イベントガチャ: " + ev.name, "ピックアップ " + eventPickupText(ev) + " / クリック " + CFG.gacha.event.cost1 + "コイン / しゃがみで10連", ev.color);
   for (const id in PL) refreshShop(id);
 }
 
@@ -2019,8 +2160,8 @@ const BUTTON_BLOCKS = {
   common: "Gray Concrete", rare: "Blue Concrete", epic: "Purple Concrete", legendary: "Orange Concrete", mythic: "Yellow Concrete",
 };
 // 「戻る」で行くページ。ここにないページは最初の画面へ戻る
-const PAGE_PARENT = { level: "grow", limit: "grow", stats: "grow", trait: "grow", skill: "grow", dexmob: "dex", roomffa1: "sortie", roomffa2: "sortie" };
-const MOBLESS_PAGES = ["home", "mobs", "dex", "sortie", "roomffa1", "roomffa2", "record"];
+const PAGE_PARENT = { level: "grow", limit: "grow", stats: "grow", trait: "grow", skill: "grow", dexmob: "dex", moves: "grow", movepick: "moves", roomffa1: "sortie", roomffa2: "sortie" };
+const MOBLESS_PAGES = ["home", "mobs", "dex", "sortie", "roomffa1", "roomffa2", "record", "movegacha"];
 
 function mobIcon(m) { return "Caught Mob " + CFG.mobs[m.typeId].type.replace(/ /g, "_") + " Default"; }
 function canLimitBreak(m) { return shardNeed(m) > 0 && m.shards >= shardNeed(m); }
@@ -2045,6 +2186,8 @@ function pagedItems(p, list, make) {
   return items;
 }
 
+function moveInfo(d, k) { return "技Lv" + (d.moves[k] || 1) + " " + moveDef(k).desc; }
+
 function ffaRoomPage(mode) {
   const max = CFG.ffa.roomMax, built = getBuilt();
   return {
@@ -2063,7 +2206,7 @@ function ffaRoomPage(mode) {
 const PAGES = {
   home: function (p, m) {
     return {
-      title: "メニュー", note: m ? "番号を右クリック、またはチャットで番号" : "まずガチャでモブを仲間にしよう",
+      title: "メニュー", note: m ? "ボタンをクリック、またはチャットで番号" : "まずガチャでモブを仲間にしよう",
       items: [
         { label: "育成する", needMob: true, look: m && (m.statPoints > 0 || canLimitBreak(m)) ? "hot" : null, run: goPage("grow") },
         { label: "モブを選ぶ", needMob: true, run: goPage("mobs") },
@@ -2072,6 +2215,7 @@ const PAGES = {
         { label: "出撃する", needMob: true, run: goPage("sortie") },
         { label: "装備を強化", run: function (id) { openShopAt(id, "mpp_gear"); } },
         { label: "戦績", run: goPage("record") },
+        { label: "技ガチャ", run: goPage("movegacha") },
       ],
     };
   },
@@ -2083,6 +2227,7 @@ const PAGES = {
         { label: "限界突破", look: canLimitBreak(m) ? "hot" : null, run: goPage("limit") },
         { label: "能力値を振る", look: m.statPoints > 0 ? "hot" : null, run: goPage("stats") },
         { label: "特性の変更", run: goPage("trait") },
+        { label: "技の構成", run: goPage("moves") },
         { label: "必殺技の変更", run: goPage("skill") },
         MOB_PREV, MOB_NEXT,
       ],
@@ -2156,6 +2301,10 @@ const PAGES = {
         },
         MOB_PREV, MOB_NEXT,
         { label: "おすすめ編成", desc: "総合力の高い順に自動で組む", run: bestParty },
+        {
+          label: d.manual ? "動き: 指示を出す" : "動き: 自動", on: d.manual, desc: d.manual ? "押すと自動で戦う" : "押すと攻撃する相手や場所を自分で指示する",
+          run: function (id) { setManual(id, !d.manual); },
+        },
       ],
     };
   },
@@ -2224,11 +2373,71 @@ const PAGES = {
     return { title: "能力値を振る", note: "残り " + m.statPoints + "ポイント  ( )内は振った数", items: items };
   },
   skill: function (p, m) {
-    const items = Object.keys(CFG.skills).map(function (k) {
-      return { label: CFG.skills[k].name, desc: CFG.skills[k].desc, on: m.skillId === k, run: function (id) { setMobChoice(id, m, "skillId", k); } };
+    const list = ownedMoves(p.d, "ult");
+    const items = list.map(function (k) {
+      return { label: CFG.skills[k].name, desc: moveInfo(p.d, k), look: CFG.skills[k].rarity, on: m.skillId === k, run: function (id) { setMobChoice(id, m, "skillId", k); } };
     });
-    items.push({ label: "[ランダム決定]", look: "random", run: function (id) { setMobChoice(id, m, "skillId"); } });
-    return { title: "必殺技の変更", note: "選択中: " + CFG.skills[m.skillId].name + "\n" + CFG.skills[m.skillId].desc, items: items };
+    if (list.length > 1) items.push({ label: "[ランダム決定]", look: "random", run: function (id) { setMobChoice(id, m, "skillId"); } });
+    return {
+      title: "必殺技の変更 " + list.length + "/" + Object.keys(CFG.skills).length, note: "選択中: " + CFG.skills[m.skillId].name + " (ガチャで増える)\n" + CFG.skills[m.skillId].desc, items: items,
+    };
+  },
+  moves: function (p, m) {
+    const items = m.moves.map(function (k, i) {
+      return {
+        label: "技" + (i + 1) + " " + (k ? CFG.moves[k].name : "なし"), desc: k ? moveInfo(p.d, k) : "押して技を選ぶ", look: k ? CFG.moves[k].rarity : "nav",
+        run: function (id, q) {
+          goPage("movepick")(id, q);
+          q.menu.slot = i;
+          q.menu.scroll = 0;
+        },
+      };
+    });
+    const plan = function (label, desc, types) { return { label: label, desc: desc, run: function (id) { planMoves(id, m, types); } }; };
+    return {
+      title: "技の構成", note: "技は相棒が自動で使います\n必殺技: " + CFG.skills[m.skillId].name,
+      items: items.concat([
+        { label: "必殺技の変更", run: goPage("skill") },
+        plan("攻撃でそろえる", "攻撃技を3つ", ["attack", "attack", "attack"]),
+        plan("サポートでそろえる", "サポート技を3つ", ["support", "support", "support"]),
+        plan("バランス", "攻撃技2つとサポート技1つ", ["attack", "attack", "support"]),
+        MOB_PREV, MOB_NEXT,
+      ]),
+    };
+  },
+  movepick: function (p, m) {
+    const slot = p.menu.slot || 0, type = p.menu.moveType || "", now = m.moves[slot];
+    const next = { "": "attack", attack: "support", support: "" }[type];
+    const items = pagedItems(p, ownedMoves(p.d, type), function (k) {
+      return {
+        label: CFG.moves[k].name, desc: MOVE_TYPE_NAMES[moveType(k)] + " " + moveInfo(p.d, k), look: CFG.moves[k].rarity, on: k === now,
+        run: function (id, q) {
+          setMove(id, m, slot, k);
+          goPage("moves")(id, q);
+        },
+      };
+    });
+    return {
+      title: "技" + (slot + 1) + " を選ぶ", note: "ボタンを見ると効果が出ます\n今の技: " + (now ? CFG.moves[now].name + " - " + CFG.moves[now].desc : "なし"),
+      items: items.concat([
+        { label: "表示: " + (type ? MOVE_TYPE_NAMES[type] : "すべて"), look: "nav", run: function (id, q) { q.menu.moveType = next; q.menu.scroll = 0; } },
+        { label: "外す", look: "nav", run: function (id, q) { setMove(id, m, slot, null); goPage("moves")(id, q); } },
+      ]),
+    };
+  },
+  movegacha: function (p) {
+    const cost = CFG.gacha.move.cost10, all = Object.keys(CFG.moves).concat(Object.keys(CFG.skills));
+    const left = all.filter(function (k) { return !inNormalGacha(k) && !p.d.moves[k]; }).length;
+    return {
+      title: "技ガチャ", note: "技と必殺技 " + Object.keys(p.d.moves).length + " / " + all.length + "種  コイン " + p.d.coins + "\nここだけの技 あと" + left + "種 / 同じ技は技Lvが上がる",
+      items: [{
+        label: "10連 " + cost + "コイン", desc: "10回に1つはEpic以上", look: p.d.coins >= cost ? "random" : "nav",
+        run: function (id, q) {
+          if (q.d.coins >= cost) closeMenu(id);     // 演出が見えるようにする
+          doGacha(id, "move", 10, "coins");
+        },
+      }],
+    };
   },
 };
 
@@ -2631,7 +2840,7 @@ function updateBoard(id) {
 const COMMANDS = {
   help: function (id) {
     tell(id, "!play 1 / 2 / duel / solo 出撃 / !duel 1 または 2 / !solo 1 または 2 / !lobby 帰還 / !rank 順位", COL.info);
-    tell(id, "!menu 育成メニュー / !dex キャラ図鑑 / !close 閉じる / !gacha 1回 / !gacha10 10連 / !event イベント (!event 10 で10連) / !gear 装備強化 / !enchant エンチャント", COL.info);
+    tell(id, "!menu 育成メニュー / !dex キャラ図鑑 / !close 閉じる / !gacha 1回 / !gacha10 10連 / !event イベント (!event 10 で10連) / !move 技ガチャ10連 / !gear 装備強化 / !enchant エンチャント", COL.info);
     if (isAdmin(id)) tell(id, "管理者: !buildworld [エリア名 / new] / !addcoins 数 / !addgems 数", COL.dim);
   },
   menu: function (id) { openMenu(id); },
@@ -2643,6 +2852,9 @@ const COMMANDS = {
   gacha: function (id) { doGacha(id, "normal", 1, "coins"); },
   gacha10: function (id) { doGacha(id, "normal", 10, "coins"); },
   event: function (id, arg) { doGacha(id, "event", arg === "10" ? 10 : 1, "coins"); },
+  move: function (id) { doGacha(id, "move", 10, "coins"); },
+  auto: function (id) { setManual(id, false); },
+  order: function (id) { setManual(id, true); },
   gear: function (id) { openShopAt(id, "mpp_gear"); },
   enchant: function (id) { openShopAt(id, "mpp_enchant"); },
   lobby: function (id) {
@@ -2861,7 +3073,10 @@ function startBattle(id, count) {
   const p = PL[id], now = api.now();
   closeMenu(id);
   const party = getParty(id, count).map(function (m) {
-    return { mob: m, stats: getMobStats(m), eid: null, downUntil: now + 300, cdUntil: 0, bar: 1 };
+    const stats = getMobStats(m);
+    stats.skillMul *= moveLvMul(p.d, m.skillId);
+    const moves = m.moves.filter(Boolean).map(function (k, i) { return { key: k, mul: moveLvMul(p.d, k), cdUntil: now + 2500 + i * 1500 }; });
+    return { mob: m, stats: stats, eid: null, downUntil: now + 300, cdUntil: 0, bar: 1, moves: moves, moveAt: 0, lastMove: "" };
   });
   for (const s of party) s.mob.sorties++;
   markDirty(id);
@@ -2872,6 +3087,7 @@ function startBattle(id, count) {
     speedLevel: Math.max.apply(null, [0].concat(party.map(function (s) { return s.stats.ownerSpeed; }))),
     dead: false, deadAt: 0, safeUntil: now + CFG.battle.protectMs, streak: 0,
     hitBy: null, hitAt: 0, focus: null, focusAt: 0, swiftAt: 0, boostUntil: 0, regenAt: now + 3000,
+    order: { kind: "follow" }, guardUntil: 0, guardMul: 1, cheerUntil: 0, cheerMul: 1,      // サポート技の効果
   };
   safe("battleOptions", function () { api.setClientOptions(id, { maxHealth: 100 + passive.hp, initialHealth: 100 + passive.hp }); });
   safe("gear", function () { givePlayerGear(id); });
@@ -2924,6 +3140,7 @@ function playerUp(id) {
   b.hitBy = null;
   b.safeUntil = now + CFG.battle.protectMs;
   b.swiftAt = 0;
+  b.order = { kind: "follow" };
   for (const s of b.party) s.downUntil = now + 300;
   setAura(id);               // 死亡で減った分を戻す
   safe("gear", function () { givePlayerGear(id); });
@@ -2966,11 +3183,11 @@ function pickTarget(list, from, center, range, focus) {
   return best;
 }
 
-function setAi(u, state, targetId, now) {
-  const key = state + ":" + targetId;
+function setAi(u, state, targetId, now, pos) {
+  const key = state + ":" + (pos ? pos.join() : targetId);
   if (u.ai === key && now - u.aiAt < 2500) return;
   safe("setMobAi", function () {
-    api.setMobAiState(u.id, state, { targetId: targetId }, { hold: true });
+    api.setMobAiState(u.id, state, pos ? { pos: pos } : { targetId: targetId }, { hold: true });
     u.ai = key;
     u.aiAt = now;
   });
@@ -3002,6 +3219,20 @@ function strike(u, t, damage) {
   return !!hit;
 }
 
+// 受けるダメージの倍率。サポート技のバリアも含む
+function takenOf(u) {
+  const b = u.kind === "ally" && PL[u.owner] ? PL[u.owner].b : null;
+  return u.takenMul * (b && b.guardUntil > api.now() ? b.guardMul : 1);
+}
+// 相棒の攻撃倍率: 応援の技と、特性「ピンチのいじ」
+function attackMul(u, now) {
+  const b = u.kind === "ally" && PL[u.owner] ? PL[u.owner].b : null;
+  if (!b) return 1;
+  const s = b.party.find(function (x) { return x.eid === u.id; });
+  const pinch = s && s.stats.pinchMul > 1 && api.getHealth(u.id) <= s.stats.hp / 3;
+  return (b.cheerUntil > now ? b.cheerMul : 1) * (pinch ? s.stats.pinchMul : 1);
+}
+
 function tryAttack(u, t, now) {
   if (now < u.nextAtk || now < u.slowUntil) return;
   const flat = Math.hypot(t.pos[0] - u.pos[0], t.pos[2] - u.pos[2]);
@@ -3016,7 +3247,7 @@ function tryAttack(u, t, now) {
     }
   }
   const ally = u.kind === "ally";
-  const damage = t.isPlayer ? (ally ? pvpDamage(u.atk) : u.atk) : u.atk * (ally ? CFG.battle.pveMul : 1);
+  const damage = (t.isPlayer ? (ally ? pvpDamage(u.atk) : u.atk) : u.atk * (ally ? CFG.battle.pveMul : 1)) * attackMul(u, now);
   if (strike(u, t, damage) && u.lifesteal) heal(u.owner, Math.min(6, damage * u.lifesteal));
 }
 
@@ -3028,11 +3259,76 @@ function warpUnit(u, pos) {
 
 function stepAlly(u, b, list, now) {
   const B = CFG.battle, d = dist(u.pos, b.pos);
+  if (PL[u.owner].d.manual) return stepOrdered(u, b, list, d, now);
   if (d > B.warpDist) warpUnit(u, besidePos(b.pos, u.side));
   const t = d > B.followDist ? null : pickTarget(list, u.pos, b.pos, B.seek, now - b.focusAt < B.focusMs ? b.focus : null);
-  if (!t) return setAi(u, "following", u.owner, now);
+  safe("move", function () { useMove(u, b, t, now); });
+  if (!t || !stillThere(t)) return setAi(u, "following", u.owner, now);
   setAi(u, "chasing", t.id, now);
   tryAttack(u, t, now);
+}
+
+// ---------- 指示モード ----------
+// b.order = { kind: "follow" } / { kind: "attack", target } / { kind: "go", pos }
+// 指示された相手だけを追いかける。それ以外の敵には、手が届くときだけ反撃する
+function stepOrdered(u, b, list, d, now) {
+  const B = CFG.battle;
+  if (b.order.kind === "attack") {
+    const target = list.find(function (x) { return x.id === b.order.target; });
+    if (target && stillThere(target) && dist(target.pos, b.pos) <= B.orderRange + 4) {
+      if (d > B.orderRange + 8) warpUnit(u, besidePos(b.pos, u.side));
+      safe("move", function () { useMove(u, b, target, now); });
+      if (!stillThere(target)) return;
+      setAi(u, "chasing", target.id, now);
+      return tryAttack(u, target, now);
+    }
+    b.order = { kind: "follow" };         // 倒したか、離れすぎた
+  }
+  if (b.order.kind === "go" && d > B.orderRange + 8) b.order = { kind: "follow" };
+  if (b.order.kind === "follow" && d > B.warpDist) warpUnit(u, besidePos(b.pos, u.side));
+  const near = pickTarget(list, u.pos, u.pos, Math.max(u.reach, 3.6), now - b.focusAt < B.focusMs ? b.focus : null);
+  safe("move", function () { useMove(u, b, near, now); });
+  if (b.order.kind === "follow") setAi(u, "following", u.owner, now);
+  else if (Math.hypot(u.pos[0] - b.order.pos[0], u.pos[2] - b.order.pos[2]) > 1.8) setAi(u, "runningToPosition", null, now, b.order.pos);
+  else setAi(u, "watching", near ? near.id : u.owner, now);
+  if (near && stillThere(near)) tryAttack(u, near, now);
+}
+
+function giveOrder(id) {
+  const b = PL[id].b;
+  if (!b || b.dead) return;
+  const say = function (text) {
+    safe("orderText", function () { api.queueMiddleTextLower(id, text, 900); });
+    sound(id, "uiClick");
+    updateHud(id);
+  };
+  if (api.isPlayerCrouching(id)) {
+    b.order = { kind: "follow" };
+    return say("ついてきて");
+  }
+  b.pos = api.getPosition(id);
+  const aim = aimPoint(id, CFG.battle.orderRange);
+  if (aim.enemy) {
+    b.order = { kind: "attack", target: aim.enemy.id };
+    burst([aim.pos[0], aim.pos[1] + 1.2, aim.pos[2]], [255, 80, 60], 16, 0.35, "critical_hit");
+    return say("あいつを攻撃");
+  }
+  b.order = { kind: "go", pos: aim.pos };
+  burst([aim.pos[0], aim.pos[1] + 0.3, aim.pos[2]], [120, 220, 255], 20, 0.3, "glint", 0.4);
+  say("そこで待って");
+}
+
+function setManual(id, on) {
+  const p = PL[id];
+  p.d.manual = on;
+  markDirty(id);
+  if (p.b) {
+    p.b.order = { kind: "follow" };
+    givePlayerGear(id);
+  }
+  sound(id, "uiClick");
+  tell(id, on ? "相棒の動き: 指示を出す。出撃中は4番スロットの右クリックで、敵を見て攻撃、地面を見て移動、しゃがんで呼び戻します。" : "相棒の動き: 自動。近くの敵を自分で見つけて戦います。", COL.ok);
+  updateHud(id);
 }
 
 function stepFoe(u, b, now) {
@@ -3083,6 +3379,10 @@ function stepPlayer(id, now) {
     b.swiftAt = now + 5000;
     safe("swift", function () { api.applyEffect(id, "Speed", 7000, { inbuiltLevel: b.speedLevel }); });
   }
+  if (b.guardUntil && now >= b.guardUntil) {      // バリア切れ
+    b.guardUntil = 0;
+    safe("guardEnd", function () { applyDamageMul(id); });
+  }
   if (now >= b.regenAt) {                                          // 再生: 3秒ごと
     b.regenAt = now + 3000;
     for (const s of b.party) {
@@ -3127,9 +3427,11 @@ function battleHudLines(p) {
     const hp = s.eid ? "HP " + Math.max(0, Math.ceil(safe("hudHp", function () { return api.getHealth(s.eid); }) || 0)) + "/" + s.stats.hp
       : p.b.dead ? "待機" : "復帰まで " + Math.max(0, Math.ceil((s.downUntil - now) / 1000)) + "秒";
     lines.push([mobTitle(s.mob) + "  " + hp, s.eid ? COL.ok : COL.bad]);
+    if (s.lastMove && now - s.moveAt < 0) lines.push(["  " + s.lastMove, COL.info]);
     const left = Math.ceil((s.cdUntil - now) / 1000);
     lines.push(["  必殺技" + (i + 1) + " " + CFG.skills[s.mob.skillId].name + ": " + (left > 0 ? "あと" + left + "秒" : "使用可能"), left > 0 ? COL.dim : COL.gold]);
   });
+  if (p.d.manual) lines.push(["指示: " + { follow: "ついてくる", attack: "攻撃", go: "待機" }[p.b.order.kind], COL.gold]);
   return lines;
 }
 
@@ -3197,8 +3499,8 @@ function soundAt(pos, name, rate) {
   safe("soundAt", function () { api.broadcastSound(name, 0.8, rate || 1, { playerIdOrPos: pos, maxHearDist: 24 }); });
 }
 
-// 視線の先で落雷する地点: 照準に近い敵がいればその足元、いなければ最初のブロックか最大距離
-function thunderPoint(id, range) {
+// 視線の先: 照準に近い敵がいればその足元、いなければ最初のブロックか最大距離。戻り値 { enemy, pos }
+function aimPoint(id, range) {
   const pos = api.getPosition(id), dir = api.getPlayerFacingInfo(id).dir;
   const eye = [pos[0], pos[1] + 1.5, pos[2]];
   let best = null, bestOff = 1.6;
@@ -3209,7 +3511,7 @@ function thunderPoint(id, range) {
     const off = Math.hypot(v[0] - dir[0] * along, v[1] - dir[1] * along, v[2] - dir[2] * along);
     if (off < bestOff && clearLine(pos, t.pos)) { best = t; bestOff = off; }
   }
-  if (best) return best.pos.slice();
+  if (best) return { enemy: best, pos: best.pos.slice() };
   let last = eye;
   for (let d = 0.5; d <= range; d += 0.5) {
     const q = [eye[0] + dir[0] * d, eye[1] + dir[1] * d, eye[2] + dir[2] * d];
@@ -3218,7 +3520,7 @@ function thunderPoint(id, range) {
   }
   let y = Math.floor(last[1]);
   for (let i = 0; i < 8 && !api.getBlockSolidity(Math.floor(last[0]), y - 1, Math.floor(last[2])); i++) y--;
-  return [last[0], y, last[2]];
+  return { enemy: null, pos: [last[0], y, last[2]] };
 }
 
 // 引数: id, 編成スロット s, 必殺技の設定 sk, 自分の位置 pos
@@ -3263,7 +3565,7 @@ const SKILL_FX = {
     api.applyEffect(id, "Jump Boost", sk.durationMs, { inbuiltLevel: sk.level });
   },
   thunder: function (id, s, sk) {
-    const at = thunderPoint(id, sk.range), group = "fx:" + id;
+    const at = aimPoint(id, sk.range).pos, group = "fx:" + id;
     // 稲妻の柱 (0.35秒で消える)
     if (meshCount("fx:") < 30) {
       [[0.15, 1.5], [-0.2, 4], [0.1, 6.5]].forEach(function (seg) {
@@ -3315,6 +3617,190 @@ function useSkill(id, i) {
   updateHud(id);
 }
 
+// ---------- 相棒が自動で使う技 ----------
+function moveHit(id, t, s, x, mv, u) {
+  if (!stillThere(t)) return 0;
+  const raw = skillDamage(s.stats, mv, t.isPlayer) * x.mul * attackMul(u, api.now());
+  const damage = Math.max(1, Math.round(t.isPlayer ? Math.min(CFG.moveRule.pvpMax, raw) : raw));
+  const hit = safe("moveHit", function () {
+    return api.attemptApplyDamage({
+      eId: id, hitEId: t.id, attemptedDmgAmt: damage, withItem: CFG.battleItems.skill[0],
+      horizontalKbMultiplier: 0, verticalKbMultiplier: 0, ignoreOtherEntitySettingCanAttack: true, damageCause: "Effect",
+    });
+  });
+  return hit ? damage : 0;
+}
+function shove(t, from, power) {
+  if (!power || !stillThere(t)) return;
+  const d = Math.hypot(t.pos[0] - from[0], t.pos[2] - from[2]) || 1;
+  safe("push", function () { api.applyImpulse(t.id, (t.pos[0] - from[0]) / d * power, power * 0.5, (t.pos[2] - from[2]) / d * power); });
+}
+function moveSpark(t, rgb, count, texture) { burst([t.pos[0], t.pos[1] + 0.9, t.pos[2]], rgb, count, 0.35, texture || "critical_hit"); }
+function healTeam(id, frac) {
+  const b = PL[id].b;
+  heal(id, (100 + b.passive.hp) * frac);
+  for (const x of b.party) {
+    if (!x.eid) continue;
+    heal(x.eid, x.stats.hp * frac);
+    const q = UNITS[x.eid].pos;
+    burst([q[0], q[1] + 1.2, q[2]], [255, 110, 140], 8, 0.35, "heart", 0.5);
+  }
+  burst([b.pos[0], b.pos[1] + 1.6, b.pos[2]], [255, 110, 140], 10, 0.35, "heart", 0.5);
+}
+// 出撃が続いている間だけ、時間差の処理を行う
+function laterInBattle(id, ms, fn) {
+  const b = PL[id].b;
+  later(ms, function () { if (PL[id] && PL[id].b === b && !b.dead) fn(); });
+}
+function setGuard(id, mv) {
+  const b = PL[id].b;
+  b.guardUntil = api.now() + mv.durationMs;
+  b.guardMul = mv.takenMul;
+  applyDamageMul(id);
+  burst([b.pos[0], b.pos[1] + 1, b.pos[2]], [120, 200, 255], 30, 0.35, "glint", 0.8);
+  soundAt(b.pos, "glass1", 1.2);
+}
+// 引数: 主人 id, 相棒 u, 編成スロット s, 相手 t, 技の設定 mv, 出撃中の技 x (mul = 技Lvの倍率)
+const MOVE_FX = {
+  hit: function (id, u, s, t, mv, x) {
+    moveSpark(t, [255, 220, 120], 24);
+    soundAt(t.pos, "lowDrum1", 1.3);
+    moveHit(id, t, s, x, mv, u);
+    shove(t, u.pos, mv.push);
+  },
+  multi: function (id, u, s, t, mv, x) {
+    for (let n = 0; n < mv.hits; n++) {
+      laterInBattle(id, n * 180, function () {
+        if (!stillThere(t)) return;
+        moveSpark(t, [255, 255, 255], 8);
+        soundAt(t.pos, "drumSwish1", 1.5);
+        moveHit(id, t, s, x, mv, u);
+      });
+    }
+  },
+  shot: function (id, u, s, t, mv, x) {
+    for (let i = 1; i <= 4; i++) {
+      const k = i / 5;
+      burst([u.pos[0] + (t.pos[0] - u.pos[0]) * k, u.pos[1] + 1 + (t.pos[1] - u.pos[1]) * k, u.pos[2] + (t.pos[2] - u.pos[2]) * k], mv.rgb, 4, 0.3);
+    }
+    moveSpark(t, mv.rgb, 18, "square_particle");
+    soundAt(t.pos, "drumSwish1", 0.8);
+    moveHit(id, t, s, x, mv, u);
+    if (stillThere(t)) slowDown(t, mv.slowMs, mv.level);
+  },
+  burn: function (id, u, s, t, mv, x) {
+    soundAt(t.pos, "lowDrum1", 1.5);
+    for (let n = 0; n < mv.hits; n++) {
+      laterInBattle(id, n * 1000, function () {
+        if (!stillThere(t)) return;
+        if (n) t.pos = api.getPosition(t.id);
+        moveSpark(t, [255, 120, 40], 14, "generic_2");
+        moveHit(id, t, s, x, mv, u);
+      });
+    }
+  },
+  dash: function (id, u, s, t, mv, x) {
+    burst([u.pos[0], u.pos[1] + 0.8, u.pos[2]], [255, 245, 150], 16, 0.3, "glint");
+    const d = Math.hypot(u.pos[0] - t.pos[0], u.pos[2] - t.pos[2]);
+    if (d > 2) warpUnit(u, [t.pos[0] + (u.pos[0] - t.pos[0]) / d * 1.5, t.pos[1] + 0.1, t.pos[2] + (u.pos[2] - t.pos[2]) / d * 1.5]);
+    moveSpark(t, [255, 245, 150], 24, "glint");
+    soundAt(t.pos, "zapAccent1", 1.3);
+    moveHit(id, t, s, x, mv, u);
+  },
+  fang: function (id, u, s, t, mv, x) {
+    moveSpark(t, [200, 40, 70], 18);
+    soundAt(t.pos, "drumSwish1", 0.7);
+    const damage = moveHit(id, t, s, x, mv, u);
+    if (!damage) return;
+    heal(id, damage);
+    if (UNITS[u.id]) heal(u.id, damage);
+  },
+  area: function (id, u, s, t, mv, x) {
+    const at = (mv.atTarget ? t : u).pos.slice();
+    burst([at[0], at[1] + 0.4, at[2]], mv.rgb, 60, 0.5, mv.slowMs ? "snowflake" : "generic_2", mv.radius * 0.6);
+    soundAt(at, mv.slowMs ? "glass1" : "cannonFire1", mv.slowMs ? 0.8 : 1.2);
+    for (const q of hostilesNear(id, at, mv.radius)) {
+      moveHit(id, q, s, x, mv, u);
+      shove(q, at, mv.push);
+      if (mv.slowMs && stillThere(q)) slowDown(q, mv.slowMs, mv.level);
+    }
+  },
+  meteor: function (id, u, s, t, mv, x) {
+    const at = t.pos.slice();
+    burst([at[0], at[1] + 0.2, at[2]], [255, 220, 90], 30, 0.4, "glint", mv.radius * 0.6);   // 落ちる場所の予告
+    laterInBattle(id, 700, function () {
+      burst([at[0], at[1] + 0.6, at[2]], [255, 190, 70], 80, 0.6, "generic_2", mv.radius * 0.6);
+      soundAt(at, "cannonFire2");
+      for (const q of hostilesNear(id, at, mv.radius)) moveHit(id, q, s, x, mv, u);
+    });
+  },
+  heal: function (id, u, s, t, mv, x) {
+    soundAt(u.pos, "magicAccent1", 1.2);
+    healTeam(id, mv.healFrac * x.mul);
+  },
+  speed: function (id, u, s, t, mv) {
+    const b = PL[id].b;
+    burst([b.pos[0], b.pos[1] + 0.3, b.pos[2]], [150, 255, 190], 20, 0.3, "drift", 0.6);
+    b.boostUntil = api.now() + mv.durationMs;
+    b.swiftAt = 0;
+    api.applyEffect(id, "Speed", mv.durationMs, { inbuiltLevel: Math.max(mv.level, b.speedLevel + 1) });
+  },
+  guard: function (id, u, s, t, mv) { setGuard(id, mv); },
+  cheer: function (id, u, s, t, mv) {
+    const b = PL[id].b;
+    b.cheerUntil = api.now() + mv.durationMs;
+    b.cheerMul = mv.atkMul;
+    soundAt(u.pos, "trumpetFlare", 1.3);
+    for (const q of b.party) if (q.eid) burst([UNITS[q.eid].pos[0], UNITS[q.eid].pos[1] + 1, UNITS[q.eid].pos[2]], [255, 170, 60], 16, 0.3, "critical_hit");
+  },
+  rain: function (id, u, s, t, mv, x) {
+    soundAt(u.pos, "magicAccent1", 0.9);
+    for (let n = 0; n < mv.hits; n++) laterInBattle(id, n * 1000, function () { healTeam(id, mv.healFrac * x.mul); });
+  },
+  vine: function (id, u, s, t, mv) {
+    burst([u.pos[0], u.pos[1] + 0.3, u.pos[2]], [90, 190, 70], 50, 0.4, "pixel_puff_6", mv.radius * 0.6);
+    soundAt(u.pos, "drumSwish1", 0.6);
+    for (const q of hostilesNear(id, u.pos, mv.radius)) slowDown(q, mv.durationMs, mv.level);
+  },
+  fight: function (id, u, s, t, mv) {
+    const b = PL[id].b;
+    burst([b.pos[0], b.pos[1] + 1, b.pos[2]], [255, 90, 60], 24, 0.35, "critical_hit", 0.6);
+    soundAt(b.pos, "trumpetFlare", 1.1);
+    api.applyEffect(id, "Damage", mv.durationMs, { inbuiltLevel: mv.level });
+  },
+  pray: function (id, u, s, t, mv, x) {
+    healTeam(id, mv.healFrac * x.mul);
+    setGuard(id, mv);
+  },
+};
+
+// 今その技を使う意味があるか
+function moveReady(id, u, b, t, mv, now) {
+  if (mv.type === "attack") {
+    if (!t || now < b.safeUntil || now < u.slowUntil || Math.abs(t.pos[1] - u.pos[1]) > 3) return false;
+    if (Math.hypot(t.pos[0] - u.pos[0], t.pos[2] - u.pos[2]) > mv.range) return false;
+    return mv.range <= 4 || clearLine(u.pos, t.pos);
+  }
+  if (mv.healFrac) {       // 回復は誰かが減っているときだけ
+    if (api.getHealth(id) < (100 + b.passive.hp) * 0.8) return true;
+    return b.party.some(function (x) { return x.eid && api.getHealth(x.eid) < x.stats.hp * 0.7; });
+  }
+  if (mv.fx === "speed" && now < b.boostUntil) return false;      // 必殺技の速度強化を弱い効果で上書きしない
+  return !!t && dist(t.pos, u.pos) <= 7;
+}
+
+function useMove(u, b, t, now) {
+  const s = b.party.find(function (x) { return x.eid === u.id; });
+  if (!s || now < s.moveAt) return;
+  const x = s.moves.find(function (y) { return now >= y.cdUntil && moveReady(u.owner, u, b, t, CFG.moves[y.key], now); });
+  if (!x) return;
+  const mv = CFG.moves[x.key];
+  x.cdUntil = now + mv.cdMs * s.stats.cdMul;
+  s.moveAt = now + CFG.moveRule.gapMs;        // 技の直後は次の技まで間をあける
+  s.lastMove = mv.name;
+  MOVE_FX[mv.fx](u.owner, u, s, t, mv, x);
+}
+
 // 出撃中 (決闘の待機所を含む) の右クリック
 function battleAltAction(id, targetEId) {
   const p = PL[id];
@@ -3322,6 +3808,7 @@ function battleAltAction(id, targetEId) {
   const item = api.getHeldItem(id), name = item && item.name;
   const i = CFG.battleItems.skill.indexOf(name);
   if (i >= 0) return useSkill(id, i);
+  if (name === CFG.battleItems.order) return giveOrder(id);
   if (name !== CFG.battleItems.back) return;
   // 決闘中の帰還は負けになるので、2回押して確定
   if (inFight(id) && api.now() > p.quitAt) {
@@ -3555,7 +4042,7 @@ registerMode("duel", {
     givePlayerGear(id);
     if (opt) return joinQueue(id, opt);
     bigText(id, "1vs1 待機所", 1500);
-    tell(id, "正面の板を右クリックするか、!duel 1 (1体戦) / !duel 2 (2体戦) で対戦相手を探します。", COL.info);
+    tell(id, "正面の板をクリックするか、!duel 1 (1体戦) / !duel 2 (2体戦) で対戦相手を探します。", COL.info);
   },
   onLeave: function (id) {
     leaveQueue(id);
@@ -3856,7 +4343,7 @@ function setupPlayer(id, joined) {
   refreshShop(id);
   if (joined) {
     if (getBuilt().lobby) safe("spawn", function () { toLobby(id); });
-    tell(id, "MOB PARTNER PVP へようこそ。棒の右クリックか !menu で育成メニュー、!help で操作一覧。", COL.gold);
+    tell(id, "MOB PARTNER PVP へようこそ。棒のクリックか !menu で育成メニュー、!help で操作一覧。", COL.gold);
   }
   if (admin) later(1500, function () { autoBuild(id); });
   p.area = safe("area", function () { return areaAt(api.getPosition(id)); }) || null;
@@ -3970,37 +4457,69 @@ onPlayerChat = (id, message) => {
   if (safe("chat", function () { return handleChat(id, message); })) return false;
 };
 
+// メニューのボタンのうち、視線が当たっているもの。なければ -1
+function aimedButton(id, menu) {
+  const C = CFG.menu, f = menu.f, pos = api.getPosition(id), dir = api.getPlayerFacingInfo(id).dir;
+  const dx = pos[0] - menu.anchor[0], dz = pos[2] - menu.anchor[2], ahead = dir[0] * f[0] + dir[2] * f[1];
+  if (ahead < 0.2) return -1;
+  const k = (C.dist - 0.12 - (dx * f[0] + dz * f[1])) / ahead;
+  const r = (dx + dir[0] * k) * f[1] - (dz + dir[2] * k) * f[0];
+  const u = pos[1] + 1.6 + dir[1] * k - menu.anchor[1] - C.centerY;
+  const count = currentPage(PL[id]).items.length, rows = buttonRows(count);
+  for (let i = 0; i < 10; i++) {
+    const at = buttonSpot(i, rows);
+    if ((i < count || i === 9) && Math.abs(r - at.r) <= BTN.w / 2 && Math.abs(u - at.u) <= at.h / 2) return i;
+  }
+  return -1;
+}
+
+// ロビーなどでの操作。左右どちらのクリックでも同じ動きをする
+// スマホのタップは両方のコールバックに届くので、別の側から続けて来た分は捨てる
+function useAt(id, side, x, y, z, block, targetEId) {
+  const p = PL[id], now = api.now();
+  if (p.useSide !== side && now - p.useAt < 500) return;
+  p.useSide = side;
+  p.useAt = now;
+  if (p.menu && p.menu.ready) {
+    let i = targetEId ? p.menu.ui.buttons.indexOf(targetEId) : -1;
+    if (i < 0) i = aimedButton(id, p.menu);
+    if (i >= 0) return pressMenu(id, i === 9 ? 0 : i + 1);
+  }
+  if (p.mode) {
+    if (side === "alt" || (!p.b && targetEId && FIX.duel[targetEId])) battleAltAction(id, targetEId);
+    return;
+  }
+  if (!targetEId && /Enchanting Table$/.test(block)) return;      // 棒を持ったまま台を開いてもメニューを出さない
+  const machine = targetEId ? FIX.gacha[targetEId] : FIX.ready ? gachaAt(x, y, z) : null;
+  if (machine) {
+    const ten = machine === "ten" || (machine === "event" && api.isPlayerCrouching(id));
+    return doGacha(id, machine === "event" || machine === "move" ? machine : "normal", ten ? 10 : 1, "coins");
+  }
+  if (targetEId && targetEId === FIX.npcGear) return openShopAt(id, "mpp_gear");
+  if (targetEId && targetEId === FIX.npcEnchant) return openShopAt(id, "mpp_enchant");
+  if (targetEId && FIX.gates[targetEId]) return useGate(id, FIX.gates[targetEId]);
+  const wall = FIX.ready && !targetEId ? gateWallAt(x, y, z) : null;
+  if (wall) return useGate(id, wall.mode);
+  const item = api.getHeldItem(id);
+  if (!item || item.name !== CFG.menuItem) return;
+  if (!p.menu) return openMenu(id);
+  // ボタンの隙間を押しただけで閉じないよう、パネルの方を向いている間は無視する
+  const dir = api.getPlayerFacingInfo(id).dir;
+  if (dir[0] * p.menu.f[0] + dir[2] * p.menu.f[1] < 0.5) closeMenu(id);
+}
+
 onPlayerAltAction = guarded(undefined, (id, x, y, z, block, targetEId) => {
   const p = PL[id];
   if (!p) return;
   // 押しっぱなしは 50〜150ms ごとに届くため、連続した入力は最初の1回だけ通す
   const now = api.now(), held = now - p.lastAlt < 220;
   p.lastAlt = now;
-  if (held) return;
-  safe("alt", function () {
-    if (p.menu && p.menu.ui && targetEId) {
-      const i = p.menu.ui.buttons.indexOf(targetEId);
-      if (i >= 0) return pressMenu(id, i === 9 ? 0 : i + 1);
-    }
-    if (p.mode) return battleAltAction(id, targetEId);
-    if (!targetEId && /Enchanting Table$/.test(block)) return;      // 棒を持ったまま台を開いてもメニューを出さない
-    const machine = targetEId ? FIX.gacha[targetEId] : FIX.ready ? gachaAt(x, y, z) : null;
-    if (machine) {
-      const ten = machine === "ten" || (machine === "event" && api.isPlayerCrouching(id));
-      return doGacha(id, machine === "event" ? "event" : "normal", ten ? 10 : 1, "coins");
-    }
-    if (targetEId && targetEId === FIX.npcGear) return openShopAt(id, "mpp_gear");
-    if (targetEId && targetEId === FIX.npcEnchant) return openShopAt(id, "mpp_enchant");
-    if (targetEId && FIX.gates[targetEId]) return useGate(id, FIX.gates[targetEId]);
-    const wall = FIX.ready && !targetEId ? gateWallAt(x, y, z) : null;
-    if (wall) return useGate(id, wall.mode);
-    const item = api.getHeldItem(id);
-    if (!item || item.name !== CFG.menuItem) return;
-    if (!p.menu) return openMenu(id);
-    // ボタンの隙間を押しただけで閉じないよう、パネルの方を向いている間は無視する
-    const dir = api.getPlayerFacingInfo(id).dir;
-    if (dir[0] * p.menu.f[0] + dir[2] * p.menu.f[1] < 0.5) closeMenu(id);
-  });
+  if (!held) safe("alt", function () { useAt(id, "alt", x, y, z, block, targetEId); });
+});
+
+onPlayerClick = guarded(undefined, (id, wasAltClick, x, y, z, block, targetEId) => {
+  if (!PL[id] || wasAltClick || PL[id].b) return;     // 右クリックは上で処理する。出撃中の左クリックは攻撃
+  safe("click", function () { useAt(id, "main", x, y, z, block, targetEId); });
 });
 
 onPlayerBoughtShopItem = (id, category, key) => {
@@ -4038,7 +4557,7 @@ onPlayerDamagingMob = guarded("preventDamage", (id, mobId, damage) => {
   setFocus(id, mobId);
   if (u.kind === "foe") return;
   setFocus(u.owner, id);
-  return Math.max(1, Math.round(damage * u.takenMul));
+  return Math.max(1, Math.round(damage * takenOf(u)));
 });
 
 // 召喚モブの攻撃は strike() だけが行う。本家AIの攻撃は二重になるので止める
@@ -4052,7 +4571,7 @@ onMobDamagingOtherMob = guarded("preventDamage", (attacker, victim, damage) => {
   if (!v && !UNITS[attacker]) return;
   if (!striking || !v) return "preventDamage";
   v.hurtAt = api.now();
-  if (v.kind === "ally") return Math.max(1, Math.round(damage * v.takenMul));
+  if (v.kind === "ally") return Math.max(1, Math.round(damage * takenOf(v)));
 });
 
 onPlayerKilledMob = (id, mobId) => {

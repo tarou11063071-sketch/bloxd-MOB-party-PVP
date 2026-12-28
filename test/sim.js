@@ -170,7 +170,7 @@ function makeWorld() {
     const ctx = { api: w.api, console, Math };
     w.g = vm.createContext(ctx);
     w.g.seededRandom = seededRandom; vm.runInContext("Math.random = seededRandom; delete globalThis.seededRandom;", w.g);
-    vm.runInContext(src + "\n;globalThis.T={CFG,PL,MESH,FIX,MODE_HANDLERS,PLANS,COMMANDS,UNITS,DUEL,CFG_B:CFG.battle,planner,getMobStats,getParty,registerMode,grantMob,rollRarity,newData,packData,unpackData,findMob,doGacha,openMenu,pressMenu,givePlayerGear,toWorld,areaAt,PAGES,levelCost,addCoins,limitBreak,savePlayer,toLobby,useSkill,updateRank,getRank,skillDamage,soloWaveList,xpNeed,giveMobXp,hostilesOf,SKILL_FX};", ctx);
+    vm.runInContext(src + "\n;globalThis.T={CFG,PL,MESH,FIX,MODE_HANDLERS,PLANS,COMMANDS,UNITS,DUEL,CFG_B:CFG.battle,planner,getMobStats,getParty,registerMode,grantMob,rollRarity,rollMob,currentEvent,newData,packData,unpackData,findMob,doGacha,openMenu,pressMenu,givePlayerGear,toWorld,areaAt,PAGES,levelCost,addCoins,limitBreak,savePlayer,toLobby,useSkill,updateRank,getRank,skillDamage,soloWaveList,xpNeed,giveMobXp,hostilesOf,SKILL_FX};", ctx);
     w.T = ctx.T; return w;
   };
   // 本家AIの代わり: 指示された相手へ歩き、近ければ「本家の攻撃」も試みる (二重ダメージ防止の確認用)
@@ -254,7 +254,7 @@ const tests = {
     reach("lobby", A.lobby.spawn, A.lobby.gates.map((g) => [g.x, 1, -13]).concat([A.lobby.npcGear.pos, A.lobby.npcEnchant.pos]));
     // 設置物
     w.tick(25); assert(w.T.FIX.ready); assert(w.T.FIX.npcGear && w.T.FIX.npcEnchant && w.T.FIX.podium.every(Boolean));
-    assert(Object.keys(w.mesh).length < 70); console.log("    固定メッシュ " + Object.keys(w.mesh).length + "個");
+    assert(Object.keys(w.mesh).length < 110); console.log("    固定メッシュ " + Object.keys(w.mesh).length + "個");
     // ゲート (相棒を編成していれば出撃できる)
     w.T.grantMob(id, "wolf"); w.T.grantMob(id, "bear");
     for (const g of A.lobby.gates) { w.now += 2000; const o = A.lobby.origin; w.g.onBlockStandStart(id, o[0] + g.x, o[1], o[2] - 13, "x"); assert.strictEqual(w.T.areaAt(w.players[id].pos), C.modes[g.mode].area); w.say(id, "!lobby"); assert.strictEqual(w.T.areaAt(w.players[id].pos), "lobby"); }
@@ -263,12 +263,12 @@ const tests = {
     w.click(id, null, [A.lobby.gates[0].x, 82, -15]); assert.strictEqual(w.T.PL[id].mode, "ffa1"); w.say(id, "!lobby"); assert.strictEqual(w.players[id].slots[8].name, "Stick");
     // ガチャ: メッシュ、当たり判定ブロック、しゃがみ10連、押しっぱなし
     const P = w.T.PL[id]; P.d.coins = 5000; const gid = Object.keys(w.T.FIX.gacha)[0];
-    w.click(id, gid); assert.strictEqual(P.d.coins, 4900);
+    assert.deepStrictEqual([...new Set(Object.values(w.T.FIX.gacha))], ["single", "event", "ten"]); w.click(id, gid); assert.strictEqual(P.d.coins, 4900);
     for (let i = 0; i < 40; i++) { w.now += 100; w.g.onPlayerAltAction(id, undefined, undefined, undefined, "Air", gid); }
     assert(P.d.coins >= 4800, "hold repeats: " + P.d.coins);
-    w.tick(30); let c0 = P.d.coins; w.click(id, null, [0, 81, 0]); assert.strictEqual(P.d.coins, c0 - 100);
-    w.tick(30); c0 = P.d.coins; w.players[id].crouch = true; w.click(id, gid); assert.strictEqual(P.d.coins, c0 - 900);
-    assert(Object.values(w.T.MESH).filter((g) => g === "capsule").length >= 0); w.tick(10); assert(Object.values(w.T.MESH).includes("capsule")); w.tick(80); assert(!Object.values(w.T.MESH).includes("capsule"));
+    w.tick(200); let c0 = P.d.coins; w.click(id, null, [-5, 81, 0]); assert.strictEqual(P.d.coins, c0 - 100); w.tick(200); c0 = P.d.coins; w.click(id, null, [0, 81, 0]); assert.strictEqual(P.d.coins, c0 - 150);
+    P.d.coins = 9000; w.tick(200); c0 = P.d.coins; w.click(id, null, [5, 81, 0]); assert.strictEqual(P.d.coins, c0 - 900); w.tick(40); assert(Object.values(w.T.MESH).filter((g) => g === "capsule:" + id).length >= 10); w.tick(250); assert(!Object.values(w.T.MESH).some((g) => /capsule/.test(g))); assert.strictEqual(w.players[id].opts.cameraTint, undefined);
+    c0 = P.d.coins; w.players[id].crouch = true; w.click(id, null, [0, 81, 0]); assert.strictEqual(P.d.coins, c0 - 1350); w.tick(250); w.players[id].crouch = false;
     w.click(id, w.T.FIX.npcGear); w.click(id, w.T.FIX.npcEnchant); assert.deepStrictEqual(w.shopOpen.slice(-2), ["mpp_gear", "mpp_enchant"]);
     // 再保存 (コード再読み込み) 後も入り直しなしで復旧する
     w.T.savePlayer(id); const mobs = P.d.mobs.length; w.mesh = {}; w.load(); w.tick(45); assert.strictEqual(w.T.PL[id].d.mobs.length, mobs); assert(w.T.FIX.ready);
@@ -304,8 +304,30 @@ const tests = {
     assert.strictEqual(P.d.coins, 200); w.say(id, "!gacha10"); assert.strictEqual(P.d.coins, 200); assert.strictEqual(P.d.mobs.length, 0);
     w.now += 1000; w.say(id, "!gacha"); assert.strictEqual(P.d.coins, 100); assert.strictEqual(P.d.mobs.length, 1); assert.strictEqual(P.d.party1, P.d.mobs[0].uid);
     const m = P.d.mobs[0]; T.grantMob(id, m.typeId); assert.strictEqual(P.d.mobs.length, 1); assert.strictEqual(m.shards, 1);
-    w.now += 1000; w.g.onPlayerBoughtShopItem(id, "mpp_gacha", "gems1"); assert.strictEqual(P.d.gems, 0);
-    P.d.coins = 1e6; T.CFG.gacha.rarities.mythic.rate = 1e9; w.now += 1000; const n = w.particles || 0; w.say(id, "!gacha"); assert(w.chat.some((c) => c[0] === "*" && /Mythic/.test(c[1]))); w.tick(70); assert(w.particles >= n + 8); w.noErrors();
+    w.now += 1000; w.g.onPlayerBoughtShopItem(id, "mpp_gacha", "normal:1:gems"); assert.strictEqual(P.d.gems, 0);
+    P.d.coins = 1e6; T.CFG.gacha.rarities.mythic.rate = 1e9; w.now += 1000; w.say(id, "!gacha"); assert(w.chat.some((c) => c[0] === "*" && /Mythic/.test(c[1]))); w.tick(70); w.noErrors();
+  },
+
+  "イベントガチャ: 確率、ピックアップ、天井、日替わり": () => {
+    const w = arena(["a"]), [a] = w.ids, T = w.T, E = T.CFG.gacha.event, d = T.newData(), N = 60000, n = {}; let since = 0, max = 0, top = 0;
+    assert.strictEqual(Object.values(E.rates).reduce((x, y) => x + y, 0), 100);
+    for (const day of [0, 1, 2]) { w.now = (30000 + day) * E.periodMs; assert(E.list.includes(T.currentEvent())); n[T.currentEvent().name] = 1; w.tick(20); assert(w.mesh[T.FIX.eventSign].all.nameTagInfo.content[0].str.includes(T.currentEvent().name)); assert(w.players[a].shop.mpp_gacha["event:1:coins"].customTitle.includes(T.currentEvent().name)); }
+    assert.strictEqual(Object.keys(n).length, 3); for (const e of E.list) for (const k of e.pickup) assert(T.CFG.mobs[k]);
+    const best = T.currentEvent().pickup[0]; for (let i = 0; i < N; i++) { since++; const k = T.rollMob(d, "event"); max = Math.max(max, since); if (k === best) { top++; since = 0; } } assert(max <= E.pity, "天井 " + max); console.log("    目玉 " + best + " " + (top / N * 100).toFixed(2) + "%, 最長 " + max + "回");
+    assert.strictEqual(T.unpackData(T.packData(Object.assign(T.newData(), { pityEvent: 33 }))).pityEvent, 33); w.noErrors();
+  },
+
+  "ガチャ演出: 結果は最後、全レア度、スキップ、途中退出、出撃、同時進行": () => {
+    const w = arena(["a", "b"]), [a, b] = w.ids, T = w.T, P = T.PL[a], times = []; P.d.coins = 1e9; const caps = () => Object.values(T.MESH).filter((g) => /capsule/.test(g)).length, sent = () => w.chat.filter((c) => c[0] === a && /回の結果/.test(c[1])).length;
+    for (const k in T.CFG.gacha.rarities) for (const n of [1, 10]) {
+      for (const q in T.CFG.gacha.rarities) T.CFG.gacha.rarities[q].rate = q === k ? 1e9 : 1e-9; P.d.pity = P.d.pityEpic = 0; w.bigTexts.length = 0; const c0 = sent(), t0 = w.now; w.now += 1000; w.say(a, n === 1 ? "!gacha" : "!gacha10"); assert(P.show); assert.strictEqual(sent(), c0, "演出が終わるまで結果を出さない");
+      let peak = 0; while (P.show && w.now - t0 < 30000) { w.tick(1); peak = Math.max(peak, caps()); } assert(peak >= n && peak <= 16, "peak " + peak); assert.strictEqual(sent(), c0 + 1); assert.strictEqual(caps(), 0); assert.strictEqual(w.players[a].opts.cameraTint, undefined); assert(w.bigTexts.some((x) => x[1] === k.toUpperCase())); times.push(k + n + " " + ((w.now - t0 - 1000) / 1000).toFixed(1)); w.tick(80);
+    }
+    console.log("    演出の秒数: " + times.join(", "));
+    w.now += 1000; let c = P.d.coins, s0 = sent(); w.say(a, "!gacha10"); w.tick(30); w.say(a, "!gacha10"); assert.strictEqual(P.d.coins, c - 900, "スキップでは払わない"); assert(!P.show); assert.strictEqual(sent(), s0 + 1); assert.strictEqual(caps(), 0); w.tick(200); assert.strictEqual(sent(), s0 + 1);
+    w.say(a, "!gacha10"); w.now += 20000; w.tick(1); w.tick(1); assert(!P.show && !caps(), "長い停止のあとも順番どおり終わる"); w.noErrors(); w.tick(40);
+    w.say(a, "!gacha10"); w.tick(30); w.say(a, "!play 1"); assert(!P.show); assert.strictEqual(P.mode, "ffa1"); assert.strictEqual(caps(), 0); w.say(a, "!lobby"); w.tick(40);
+    T.PL[b].d.coins = 1e6; w.say(a, "!event 10"); w.say(b, "!event 10"); w.tick(40); assert(caps() >= 20); const size = JSON.parse(w.db.a.mpp_data_v1).coins; assert.strictEqual(size, P.d.coins, "演出前に保存済み"); w.leave(a); assert.strictEqual(caps(), 10); w.tick(250); assert.strictEqual(caps(), 0); w.noErrors();
   },
 
   "装備: 強化、エンチャント、再配布で増えない": () => {

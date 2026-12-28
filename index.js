@@ -20,7 +20,7 @@ const CFG = {
     lobby: {
       name: "ロビー", origin: [0, 80, 0], half: 16, top: 12,
       spawn: [0, 1, 11], look: [0, 0, -1],
-      gacha: [0, 1, 0],
+      gacha: { single: [-5, 1, 0], event: [0, 1, 0], ten: [5, 1, 0] },
       npcGear: { pos: [-10.5, 1, -4], yaw: Math.PI / 2 },
       npcEnchant: { pos: [-10.5, 1, 6.5], yaw: Math.PI / 2 },
       // 1位, 2位, 3位 の展示位置
@@ -116,6 +116,18 @@ const CFG = {
   gacha: {
     cost1: 100, cost10: 900, gemCost1: 100, gemCost10: 900,
     pityEpic: 30, pityLegendary: 100, cooldownMs: 700,
+    maxShowMeshes: 60,        // 演出用メッシュの合計上限 (超えた分は粒子だけになる)
+    // イベントガチャ: periodMs ごとに list が順番に入れ替わる (1日 = 日本時間の朝9時)
+    event: {
+      cost1: 150, cost10: 1350, gemCost1: 150, gemCost10: 1350,
+      periodMs: 86400000, pickupShare: 0.75, pity: 80,
+      rates: { common: 48, rare: 28, epic: 16, legendary: 7, mythic: 1 },
+      list: [      // pickup の先頭が目玉。pity 回で確定する
+        { name: "氷結フェス", color: "#7fe0ff", rgb: [90, 200, 255], pickup: ["frostgolem", "frostzombie"] },
+        { name: "灼熱フェス", color: "#ff8a3c", rgb: [255, 110, 40], pickup: ["magmagolem", "bear"] },
+        { name: "大地フェス", color: "#7dff8a", rgb: [70, 190, 90], pickup: ["cavegolem", "gorilla"] },
+      ],
+    },
     rarities: {
       common: { name: "Common", rate: 55, color: "#c8c8c8", rgb: [200, 200, 200], order: 0, shards: [3, 5, 8, 12] },
       rare: { name: "Rare", rate: 28, color: "#4aa3ff", rgb: [74, 163, 255], order: 1, shards: [2, 4, 6, 10] },
@@ -305,7 +317,7 @@ function burst(pos, rgb, count, size, texture, spread) {
 // ============================================================
 // 3. メッシュ管理 (作成数を数え、削除に失敗したら再試行する)
 // ============================================================
-const MESH = {};          // entityId -> グループ名 ("fixture" / "podium:<順位>" / "capsule" / "menu:<playerId>" / "fx:<playerId>")
+const MESH = {};          // entityId -> グループ名 ("fixture" / "podium:<順位>" / "capsule:<playerId>" / "menu:<playerId>" / "fx:<playerId>")
 const meshTrash = [];
 let meshChanged = false;
 
@@ -347,6 +359,9 @@ function sweepMeshes() {
     if (g.indexOf("menu:") === 0) {
       const p = PL[g.slice(5)];
       if (!p || !p.menu) removeMesh(id);
+    } else if (g.indexOf("capsule:") === 0) {
+      const p = PL[g.slice(8)];
+      if (!p || !p.show) removeMesh(id);
     } else if (g.indexOf("fx:") === 0) {
       const p = PL[g.slice(3)];
       if (!p || !p.b) removeMesh(id);
@@ -401,6 +416,7 @@ function newData() {
     aura: 0,
     mobs: [], nextUid: 1, party1: null, party2: [],
     bestWave: 0,
+    pityEvent: 0,  // イベントの目玉モブを最後に引いてからの回数
   };
 }
 
@@ -439,7 +455,7 @@ function unpackData(raw) {
   const s = JSON.parse(raw);
   if (!s || typeof s !== "object") throw new Error("invalid save");
   const d = newData();
-  for (const k of ["coins", "gems", "kills", "deaths", "wins", "pity", "pityEpic", "bestWave"]) d[k] = int(s[k], d[k], 0, 1e12);
+  for (const k of ["coins", "gems", "kills", "deaths", "wins", "pity", "pityEpic", "pityEvent", "bestWave"]) d[k] = int(s[k], d[k], 0, 1e12);
   d.rating = int(s.rating, d.rating, 0, 1e6);
   d.weaponTier = int(s.weaponTier, d.weaponTier, 0, CFG.weapons.length - 1);
   d.armorTier = int(s.armorTier, d.armorTier, 0, CFG.armors.length - 1);
@@ -478,7 +494,7 @@ function unpackData(raw) {
 function loadPlayer(id) {
   const p = {
     d: null, canSave: true, dirtyAt: 0, area: null, mode: null, menu: null, sel: null,
-    lastAlt: 0, gachaUntil: 0, gateUntil: 0, hudSig: "", boardSig: "",
+    lastAlt: 0, gachaUntil: 0, show: null, gateUntil: 0, hudSig: "", boardSig: "",
     b: null,                       // 出撃中だけある戦闘状態 (startBattle)
     solo: null, queue: 0, quitAt: 0, callUntil: 0, outSecs: 0,
   };
@@ -731,15 +747,19 @@ function refreshShop(id) {
       }
     }
     const g = CFG.gacha;
-    const rates = Object.keys(g.rarities).map(function (k) { return g.rarities[k].name + " " + g.rarities[k].rate + "%"; }).join(" / ");
-    [["coins1", 1, "coins", g.cost1], ["coins10", 10, "coins", g.cost10], ["gems1", 1, "gems", g.gemCost1], ["gems10", 10, "gems", g.gemCost10]]
-      .forEach(function (x, i) {
-        shopItem(id, "mpp_gacha", x[0], {
-          image: x[2] === "coins" ? "Block of Gold" : "Moonstone", sortPriority: 10 - i,
-          customTitle: "モブガチャ " + x[1] + "回", description: rates,
-          buyButtonText: x[3] + (x[2] === "coins" ? "コイン" : "ガチャ石"),
-        });
+    const ev = currentEvent();
+    const rateText = function (rates) {
+      return Object.keys(g.rarities).map(function (k) { return g.rarities[k].name + " " + (rates ? rates[k] : g.rarities[k].rate) + "%"; }).join(" / ");
+    };
+    let gachaOrder = 20;
+    for (const kind of ["event", "normal"]) for (const times of [1, 10]) for (const cur of ["coins", "gems"]) {
+      shopItem(id, "mpp_gacha", kind + ":" + times + ":" + cur, {
+        image: cur === "coins" ? "Block of Gold" : "Moonstone", sortPriority: gachaOrder--,
+        customTitle: (kind === "event" ? "イベント: " + ev.name + " " : "") + (times === 1 ? "単発" : "10連"),
+        description: (kind === "event" ? "ピックアップ " + eventPickupText(ev) + "。" : "") + rateText(kind === "event" ? g.event.rates : null),
+        buyButtonText: gachaCost(kind, times, cur) + (cur === "coins" ? "コイン" : "ガチャ石"),
       });
+    }
     api.configureShopCategoryForPlayer(id, "mpp_gear", { customTitle: "装備強化", sortPriority: 3 });
     api.configureShopCategoryForPlayer(id, "mpp_enchant", { customTitle: "エンチャント", sortPriority: 2 });
     api.configureShopCategoryForPlayer(id, "mpp_gacha", { customTitle: "モブガチャ", sortPriority: 1 });
@@ -759,7 +779,8 @@ function handleShopBuy(id, category, key) {
     return enchantGear(id, kind, name);
   }
   if (category === "mpp_gacha") {
-    return doGacha(id, key.slice(-2) === "10" ? 10 : 1, key.indexOf("gems") === 0 ? "gems" : "coins");
+    const k = key.split(":");
+    return doGacha(id, k[0] === "event" ? "event" : "normal", k[1] === "10" ? 10 : 1, k[2] === "gems" ? "gems" : "coins");
   }
 }
 
@@ -923,16 +944,18 @@ for (const k in CFG.mobs) {
   (MOBS_BY_RARITY[r] = MOBS_BY_RARITY[r] || []).push(k);
 }
 
-function rollRarity(d) {
+// rates を渡すとその確率で抽選する (イベントガチャ用)。天井の回数は共通
+function rollRarity(d, rates) {
   d.pity++;
   d.pityEpic++;
   const minOrder = d.pity >= CFG.gacha.pityLegendary ? 3 : d.pityEpic >= CFG.gacha.pityEpic ? 2 : 0;
   const table = CFG.gacha.rarities;
+  const rate = function (k) { return rates ? rates[k] : table[k].rate; };
   const keys = Object.keys(table).filter(function (k) { return table[k].order >= minOrder; });
-  let roll = Math.random() * keys.reduce(function (s, k) { return s + table[k].rate; }, 0);
+  let roll = Math.random() * keys.reduce(function (s, k) { return s + rate(k); }, 0);
   let hit = keys[keys.length - 1];
   for (const k of keys) {
-    roll -= table[k].rate;
+    roll -= rate(k);
     if (roll < 0) { hit = k; break; }
   }
   if (table[hit].order >= 2) d.pityEpic = 0;
@@ -940,68 +963,246 @@ function rollRarity(d) {
   return hit;
 }
 
-function doGacha(id, times, currency) {
-  const p = PL[id], g = CFG.gacha, now = api.now();
-  if (now < p.gachaUntil) return;
-  const cost = currency === "gems" ? (times === 10 ? g.gemCost10 : g.gemCost1) : (times === 10 ? g.cost10 : g.cost1);
-  const unit = currency === "gems" ? "ガチャ石" : "コイン";
-  if (!spend(id, currency, cost)) {
-    p.gachaUntil = now + g.cooldownMs;
-    return notify(id, unit + "が足りません (必要 " + cost + " / 所持 " + p.d[currency] + ")", COL.bad);
-  }
-  p.gachaUntil = now + g.cooldownMs;
-  const msg = ["ガチャ " + times + "回の結果\n"];
-  const pulled = [];
-  for (let i = 0; i < times; i++) {
-    const rarity = rollRarity(p.d);
-    const typeId = pick(MOBS_BY_RARITY[rarity]);
-    const res = grantMob(id, typeId);
-    pulled.push(rarity);
-    msg.push({ str: "[" + g.rarities[rarity].name + "] " + CFG.mobs[typeId].name, style: { color: g.rarities[rarity].color } });
-    msg.push(res.isNew ? " 新規入手\n" : " 所持済み: 欠片+1 (計" + res.mob.shards + ")\n");
-    if (rarity === "mythic") mythicShow(id, CFG.mobs[typeId].name);
-  }
-  msg.push({ str: "Epic以上確定まで " + (g.pityEpic - p.d.pityEpic) + "回 / Legendary以上確定まで " + (g.pityLegendary - p.d.pity) + "回", style: { color: COL.dim } });
-  savePlayer(id);   // 抽選結果は即保存 (入り直しによる引き直しを防ぐ)
-  api.sendMessage(id, msg);
-  playCapsules(pulled);
-  updateHud(id);
-  if (p.menu) renderMenu(id);
+// 開催中のイベント。時刻だけで決まるので、どのロビーでも同じになる
+function currentEvent() {
+  const E = CFG.gacha.event;
+  return E.list[Math.floor(api.now() / E.periodMs) % E.list.length];
+}
+function eventPickupText(ev) {
+  return ev.pickup.map(function (k) { return CFG.mobs[k].name; }).join(" / ");
 }
 
-// 取り出し口にレア度色のカプセルを出して弾けさせる (同時20個まで)
-function playCapsules(rarities) {
-  if (!FIX.ready) return;
-  const base = toWorld("lobby", CFG.areas.lobby.gacha);
-  rarities.forEach(function (rarity, i) {
-    later(i * 180, function () {
-      const r = CFG.gacha.rarities[rarity];
-      const spread = rarities.length > 1 ? (i % 5 - 2) * 0.42 : 0;
-      const pos = [base[0] + spread, base[1] + 0.75, base[2] + 1.75];
-      const id = meshCount("capsule") < 20
-        ? makeMesh("capsule", "Box", { width: 0.42, height: 0.42, depth: 0.42, diffuseColor: r.rgb, emissiveColor: r.rgb }, pos)
-        : null;
-      safe("capsuleSound", function () {
-        api.broadcastSound("pickUp", 0.6, 1 + r.order * 0.12, { playerIdOrPos: pos, maxHearDist: 18 });
-      });
-      later(450, function () {
-        removeMesh(id);
-        burst(pos, r.rgb, 14 + r.order * 12, 0.25);
-        safe("capsuleSound", function () {
-          api.broadcastSound(r.order >= 3 ? "trumpetFlare" : r.order === 2 ? "harp_pling" : "firecracker1", 0.7, 1, { playerIdOrPos: pos, maxHearDist: 20 });
-        });
-      });
-    });
+// 1回分の抽選。戻り値はモブの種類
+function rollMob(d, kind) {
+  if (kind !== "event") return pick(MOBS_BY_RARITY[rollRarity(d)]);
+  const E = CFG.gacha.event, ev = currentEvent();
+  let rarity = rollRarity(d, E.rates), hit;
+  if (++d.pityEvent >= E.pity) {                  // イベント天井: 目玉モブが確定
+    hit = ev.pickup[0];
+    d.pity = d.pityEpic = 0;
+  } else {
+    const featured = ev.pickup.filter(function (k) { return CFG.mobs[k].rarity === rarity; });
+    hit = featured.length && Math.random() < E.pickupShare ? pick(featured) : pick(MOBS_BY_RARITY[rarity]);
+  }
+  if (hit === ev.pickup[0]) d.pityEvent = 0;
+  return hit;
+}
+
+function gachaCost(kind, times, currency) {
+  const g = kind === "event" ? CFG.gacha.event : CFG.gacha;
+  return currency === "gems" ? (times === 10 ? g.gemCost10 : g.gemCost1) : (times === 10 ? g.cost10 : g.cost1);
+}
+
+// kind: "normal" / "event"
+function doGacha(id, kind, times, currency) {
+  const p = PL[id], g = CFG.gacha, now = api.now();
+  if (p.show) {                                   // 演出中にもう一度押したら結果まで飛ばす
+    if (now - p.show.at > 800) finishShow(id, true);
+    return;
+  }
+  if (now < p.gachaUntil) return;
+  p.gachaUntil = now + g.cooldownMs;
+  const cost = gachaCost(kind, times, currency), unit = currency === "gems" ? "ガチャ石" : "コイン";
+  if (!spend(id, currency, cost)) {
+    return notify(id, unit + "が足りません (必要 " + cost + " / 所持 " + p.d[currency] + ")", COL.bad);
+  }
+  const results = [];
+  for (let i = 0; i < times; i++) {
+    const typeId = rollMob(p.d, kind), def = CFG.mobs[typeId], res = grantMob(id, typeId);
+    results.push({ name: def.name, rarity: g.rarities[def.rarity], isNew: res.isNew, shards: res.mob.shards });
+  }
+  const msg = [(kind === "event" ? currentEvent().name + " " : "ガチャ ") + times + "回の結果\n"];
+  for (const r of results) {
+    msg.push({ str: "[" + r.rarity.name + "] " + r.name, style: { color: r.rarity.color } });
+    msg.push(r.isNew ? " 新規入手\n" : " 所持済み: 欠片+1 (計" + r.shards + ")\n");
+  }
+  msg.push({ str: "Epic以上確定まで " + (g.pityEpic - p.d.pityEpic) + "回 / Legendary以上確定まで " + (g.pityLegendary - p.d.pity) + "回" +
+    (kind === "event" ? " / " + CFG.mobs[currentEvent().pickup[0]].name + "確定まで " + (g.event.pity - p.d.pityEvent) + "回" : ""), style: { color: COL.dim } });
+  savePlayer(id);   // 抽選結果は即保存 (入り直しによる引き直しや、演出中の退出による損を防ぐ)
+  updateHud(id);
+  startShow(id, kind === "event" ? "event" : times === 10 ? "ten" : "single", results, msg);
+}
+
+// ---------- ガチャ演出 ----------
+// p.show = { at, best, msg, orbs, handle }。結果は抽選済みなので、途中で終わっても損はしない
+const RARITY_BY_ORDER = Object.keys(CFG.gacha.rarities).map(function (k) { return CFG.gacha.rarities[k]; }).sort(function (a, b) { return a.order - b.order; });
+const RAINBOW = [[255, 70, 70], [255, 170, 40], [255, 240, 70], [80, 255, 120], [70, 190, 255], [190, 90, 255]];
+
+function tint(id, rgb, alpha) {
+  safe("tint", function () {
+    if (rgb) api.setClientOption(id, "cameraTint", [rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, alpha]);
+    else api.setClientOptionToDefault(id, "cameraTint");
   });
 }
 
-function mythicShow(id, mobName) {
-  api.broadcastMessage("[Mythic] " + api.getEntityName(id) + " が " + mobName + " を引き当てました!", { color: COL.gold, fontWeight: 700 });
-  for (let i = 0; i < 8; i++) {
-    later(i * 350, function () {
-      if (!PL[id]) return;
-      const pos = api.getPosition(id);
-      burst([pos[0], pos[1] + 2.4, pos[2]], CFG.gacha.rarities.mythic.rgb, 40, 0.35, "glint");
+function startShow(id, machine, results, msg) {
+  const p = PL[id];
+  const best = results.reduce(function (a, b) { return b.rarity.order > a.rarity.order ? b : a; });
+  const show = p.show = { at: api.now(), best: best, msg: msg, orbs: [], handle: FIX.handles[machine] };
+  // 出撃中やロビーの外から引いたときは結果だけ出す
+  if (!FIX.ready || p.mode || areaAt(api.getPosition(id)) !== "lobby") return finishShow(id, true);
+  const base = toWorld("lobby", CFG.areas.lobby.gacha[machine]);
+  const out = [base[0], base[1] + 0.75, base[2] + 1.75];
+  const top = best.rarity.order;
+  const step = function (ms, fn) {
+    later(ms, function () { if (PL[id] === p && p.show === show) safe("gachaShow", fn); });
+  };
+  const addOrb = function (rarity, to) {
+    const mesh = meshCount("capsule") < CFG.gacha.maxShowMeshes
+      ? makeMesh("capsule:" + id, "Box", orbOpts(rarity, 0.5), out) : null;
+    const orb = { id: mesh, to: to, from: out, born: api.now() };
+    show.orbs.push(orb);
+    return orb;
+  };
+
+  sound(id, "suspenseRiser", results.length > 1 ? 1 : 1.3);
+  bigText(id, machine === "event" ? currentEvent().name : results.length > 1 ? "10連ガチャ" : "ガチャ", 450, COL.white);
+  burst([base[0], base[1] + 2.4, base[2]], [255, 255, 255], 30, 0.3, "glint", 1.2);
+  // Legendary 以上の6割で、始まった直後に予告が入る
+  if (top >= 3 && Math.random() < 0.6) {
+    step(500, function () {
+      sound(id, "ominousBellHit");
+      bigText(id, "激アツ", 600, COL.bad);
+      tint(id, [255, 40, 40], 0.25);
+      burst([base[0], base[1] + 3, base[2]], [255, 60, 40], 80, 0.5, "generic_2", 1.5);
+    });
+    step(1000, function () { tint(id); });
+  }
+
+  let t = 700;
+  const shown = [];
+  if (results.length === 1) {
+    step(t, function () {
+      soundAt(out, "pickUp");
+      shown.push(addOrb(RARITY_BY_ORDER[0], [base[0], base[1] + 2.4, base[2] + 2.6]));
+    });
+    t += 600;
+  } else {
+    // 良いものほど後に開く
+    const sorted = results.slice().sort(function (a, b) { return a.rarity.order - b.rarity.order; });
+    for (let i = 0; i < sorted.length; i++) {
+      step(t + i * 70, function () {
+        soundAt(out, "pickUp", 0.9 + i * 0.06);
+        shown.push(addOrb(RARITY_BY_ORDER[0], [base[0] + (i % 5 - 2) * 0.8, base[1] + 3.1 - Math.floor(i / 5) * 0.9, base[2] + 2.6]));
+      });
+    }
+    t += 1200;
+    for (let i = 0; i < sorted.length - 1; i++) {
+      step(t, function () {
+        const r = sorted[i].rarity, orb = shown[i];
+        paintOrb(orb, r, 0.6);
+        burst(orb.to, r.rgb, 18 + r.order * 18, 0.3, r.order >= 2 ? "glint" : null, 0.3);
+        soundAt(orb.to, r.order >= 3 ? "trumpetFlare" : r.order === 2 ? "magicAccent2" : "harp_pling", 0.8 + i * 0.08);
+        if (r.order >= 3) {
+          tint(id, r.rgb, 0.2);
+          fireworks(base, r.order, 3);
+        }
+      });
+      t += sorted[i].rarity.order >= 3 ? 700 : 230;
+    }
+    step(t, function () { tint(id); });
+    t += 250;
+  }
+
+  // 最後の1個: レア度の数だけ昇格していく
+  for (let o = 1; o <= top; o++) {
+    step(t, function () {
+      const r = RARITY_BY_ORDER[o], orb = shown[shown.length - 1];
+      paintOrb(orb, r, 0.5 + o * 0.12);
+      burst(orb.to, r.rgb, 30 + o * 15, 0.35, "glint", 0.4);
+      sound(id, "magicAccent" + o, 0.9 + o * 0.1);
+      bigText(id, "昇格 " + r.name, 400, r.color);
+    });
+    t += 480 + o * 70;
+  }
+  if (top >= 3) {                                 // 開く直前のため
+    step(t, function () {
+      sound(id, "suspenseRiser", 1.6);
+      tint(id, [0, 0, 0], 0.45);
+    });
+    t += 900;
+  }
+  step(t, function () { grandReveal(id, best, shown[shown.length - 1], base); });
+  if (top >= 1) step(t + 350, function () { tint(id, best.rarity.rgb, 0.12); });
+  step(t + 700, function () { tint(id); });
+  step(t + [700, 900, 1300, 2300, 3300][top], function () { finishShow(id, false); });
+}
+
+function orbOpts(rarity, size) {
+  return { width: size, height: size, depth: size, diffuseColor: rarity.rgb, emissiveColor: rarity.rgb };
+}
+function paintOrb(orb, rarity, size) {
+  if (orb.id !== null) api.updateMeshEntity(orb.id, "Box", orbOpts(rarity, size));
+}
+
+// 花火を times 発、時間差で打ち上げる。Mythic は虹色
+function fireworks(base, order, times) {
+  for (let i = 0; i < times; i++) {
+    later(i * 220, function () {
+      const ang = i * 2.4, at = [base[0] + Math.cos(ang) * 3.5, base[1] + 4.5 + i % 3, base[2] + 1 + Math.sin(ang) * 3];
+      burst(at, order >= 4 ? RAINBOW[i % RAINBOW.length] : RARITY_BY_ORDER[order].rgb, 70, 0.4, i % 2 ? "glint" : "square_particle", 0.3);
+      soundAt(at, i % 3 ? "firecracker1" : "cannonFire1", 1 + i % 3 * 0.15);
+    });
+  }
+}
+
+function grandReveal(id, best, orb, base) {
+  const r = best.rarity, o = r.order;
+  paintOrb(orb, r, 0.7 + o * 0.15);
+  burst(orb.to, r.rgb, 40 + o * 40, 0.3 + o * 0.08, o >= 2 ? "glint" : null, 0.4 + o * 0.15);
+  bigText(id, r.name.toUpperCase(), 1000 + o * 400, r.color);
+  safe("gachaName", function () {
+    api.queueMiddleTextLower(id, [{ str: (best.isNew ? "NEW " : "") + best.name, style: { color: r.color } }], 1000 + o * 400);
+  });
+  sound(id, ["harp_pling", "magicAccent1", "levelup", "trumpetFlare", "trumpetFlare"][o]);
+  if (!o) return;
+  tint(id, r.rgb, 0.12 + o * 0.06);
+  // 光の柱: Epic 1本、Legendary 3本、Mythic 5本
+  const pillars = [0, 0, 1, 3, 5][o];
+  for (let i = 0; i < pillars && meshCount("capsule") < CFG.gacha.maxShowMeshes; i++) {
+    const rgb = o >= 4 ? RAINBOW[i] : r.rgb;
+    makeMesh("capsule:" + id, "Box", { width: 0.35, height: 9, depth: 0.35, diffuseColor: rgb, emissiveColor: rgb },
+      [base[0] + (i - (pillars - 1) / 2) * 1.6, base[1] + 4.5, base[2] - 1.8]);
+  }
+  if (o < 3) return;
+  sound(id, "crowdCheer");
+  soundAt(base, "cannonFire1");
+  fireworks(base, o, o >= 4 ? 14 : 8);
+}
+
+function finishShow(id, skipped) {
+  const p = PL[id], show = p.show;
+  if (!show) return;
+  const r = show.best.rarity;
+  p.show = null;
+  p.gachaUntil = api.now() + CFG.gacha.cooldownMs;
+  removeGroup("capsule:" + id);
+  if (show.handle) safe("handle", function () { api.setEntityRotation(show.handle, 0, 0, 0); });
+  if (FIX.ready) tint(id);
+  if (skipped) {
+    bigText(id, r.name.toUpperCase() + " " + show.best.name, 900, r.color);
+    sound(id, r.order >= 3 ? "trumpetFlare" : "harp_pling");
+  }
+  api.sendMessage(id, show.msg);
+  if (r.order >= 3) {
+    api.broadcastMessage("[" + r.name + "] " + api.getEntityName(id) + " が " + show.best.name + " を引き当てました!", { color: r.color, fontWeight: 700 });
+  }
+  if (p.menu) renderMenu(id);
+}
+
+// カプセルを取り出し口から浮かせて回す。ハンドルも回す
+function showTick() {
+  const now = api.now();
+  for (const id in PL) {
+    const show = PL[id].show;
+    if (!show) continue;
+    const sec = (now - show.at) / 1000;
+    if (show.handle) api.setEntityRotation(show.handle, 0, 0, sec * 7);
+    show.orbs.forEach(function (orb, i) {
+      if (orb.id === null) return;
+      const k = clamp((now - orb.born) / 400, 0, 1), y = Math.sin(sec * 4 + i) * 0.08;
+      api.setPosition(orb.id, orb.from[0] + (orb.to[0] - orb.from[0]) * k, orb.from[1] + (orb.to[1] - orb.from[1]) * k + y, orb.from[2] + (orb.to[2] - orb.from[2]) * k);
+      api.setEntityRotation(orb.id, 0, sec * 4, 0);
     });
   }
 }
@@ -1009,12 +1210,13 @@ function mythicShow(id, mobName) {
 // ============================================================
 // 9. ロビーの設置物 (ガチャマシン / NPC / 看板 / 展示台)
 // ============================================================
-const FIX = { ready: false, gacha: {}, gates: {}, duel: {}, npcGear: null, npcEnchant: null, podium: [], rankSig: [] };
+const FIX = { ready: false, gacha: {}, handles: {}, eventSign: null, eventName: "", gates: {}, duel: {}, npcGear: null, npcEnchant: null, podium: [], rankSig: [] };
 const LOBBY_MARK = "Block of Moonstone";   // ガチャ台の真下。このブロックの有無で建築済みかを判断する
 
-function gachaParts() {
+// body = 本体の色、capsules = 中のカプセル数
+function gachaParts(body, capsules) {
   const c = {
-    red: [205, 45, 55], dark: [35, 38, 52], gold: [255, 200, 60], white: [245, 245, 250],
+    red: body, dark: [35, 38, 52], gold: [255, 200, 60], white: [245, 245, 250],
   };
   const box = function (x, y, z, w, h, d, color, glow) {
     return { type: "Box", at: [x, y, z], opts: Object.assign({ width: w, height: h, depth: d, diffuseColor: color }, glow ? { emissiveColor: color } : {}) };
@@ -1033,7 +1235,7 @@ function gachaParts() {
     box(0, 4.2, 0, 0.6, 0.6, 0.6, c.gold, true),          // 頂上の飾り
   ];
   const order = ["common", "rare", "epic", "legendary", "mythic"];
-  for (let i = 0; i < 12; i++) {                          // カプセル
+  for (let i = 0; i < capsules; i++) {                    // カプセル
     const layer = Math.floor(i / 6), ang = (i % 6) * Math.PI / 3 + layer * 0.5;
     const rad = layer ? 0.42 : 0.72;
     parts.push(box(Math.cos(ang) * rad, 1.62 + layer * 0.46, Math.sin(ang) * rad, 0.4, 0.4, 0.4, CFG.gacha.rarities[order[i % 5]].rgb, i % 5 === 4));
@@ -1049,16 +1251,32 @@ function createFixtures() {
   FIX.duel = {};
   FIX.podium = [];
   FIX.rankSig = [];
-  const g = toWorld("lobby", L.gacha);
-  gachaParts().forEach(function (part, i) {
-    const id = makeMesh("fixture", part.type, part.opts, [g[0] + part.at[0], g[1] + part.at[1], g[2] + part.at[2]]);
-    if (id === null) return;
-    if (i < 11) {
-      FIX.gacha[id] = true;
-      setInteractAll(id, "ガチャを1回まわす (" + CFG.gacha.cost1 + "コイン)");
-    }
-    if (i === 10) setLabelAll(id, "モブガチャ", "右クリック 1回 / しゃがみ+右クリック 10連", COL.gold);
-  });
+  FIX.handles = {};
+  const machines = {
+    single: { body: [205, 45, 55], capsules: 6, title: "単発ガチャ", sub: "右クリック " + CFG.gacha.cost1 + "コイン", prompt: "単発ガチャ (" + CFG.gacha.cost1 + "コイン)" },
+    event: { body: [120, 50, 190], capsules: 12, title: "イベントガチャ", sub: "", prompt: "イベントガチャ (" + CFG.gacha.event.cost1 + "コイン / しゃがみで10連)" },
+    ten: { body: [35, 95, 215], capsules: 10, title: "10連ガチャ", sub: "右クリック " + CFG.gacha.cost10 + "コイン", prompt: "10連ガチャ (" + CFG.gacha.cost10 + "コイン)" },
+  };
+  for (const key in machines) {
+    const m = machines[key], g = toWorld("lobby", L.gacha[key]);
+    // 当たり判定。3台になる前に建築したロビーにも足りない分を置く
+    const x = g[0] - 1, z = g[2] - 1;
+    if (api.getBlock(x, g[1], z) === "Air") safe("gachaBlock", function () { api.setBlockRect([x, g[1], z], [x + 1, g[1] + 3, z + 1], "Invisible Solid"); });
+    gachaParts(m.body, m.capsules).forEach(function (part, i) {
+      const id = makeMesh("fixture", part.type, part.opts, [g[0] + part.at[0], g[1] + part.at[1], g[2] + part.at[2]]);
+      if (id === null) return;
+      if (i < 11) {
+        FIX.gacha[id] = key;
+        setInteractAll(id, m.prompt);
+      }
+      if (i === 6) FIX.handles[key] = id;
+      if (i !== 10) return;
+      setLabelAll(id, m.title, m.sub, COL.gold);
+      if (key === "event") FIX.eventSign = id;
+    });
+  }
+  FIX.eventName = "";
+  updateEventSign();
 
   const npc = function (cfg, head, title, sub, prompt, color) {
     const id = makeMesh("fixture", "Person", { size: 1, pose: "standing", textures: { head: head } }, toWorld("lobby", cfg.pos), title);
@@ -1099,16 +1317,34 @@ function createFixtures() {
   refreshPodium();
 }
 
+// イベントが入れ替わったら看板とショップを書き換える
+function updateEventSign() {
+  const ev = currentEvent();
+  if (!FIX.eventSign || FIX.eventName === ev.name) return;
+  FIX.eventName = ev.name;
+  setLabelAll(FIX.eventSign, "イベントガチャ: " + ev.name, "ピックアップ " + eventPickupText(ev) + " / 右クリック " + CFG.gacha.event.cost1 + "コイン / しゃがみで10連", ev.color);
+  for (const id in PL) refreshShop(id);
+}
+
 function tryCreateFixtures() {
-  if (FIX.ready || BUILD) return;
+  if (FIX.ready) return updateEventSign();
+  if (BUILD) return;
   const m = toWorld("lobby", [0, 0, 0]);
   if (api.getBlock(m[0], m[1], m[2]) !== LOBBY_MARK) return;   // 未ロード("Unloaded")か未建築
+  for (const key in CFG.areas.lobby.gacha) {
+    const g = toWorld("lobby", CFG.areas.lobby.gacha[key]);
+    if (!api.isBlockInLoadedChunk(g[0] - 1, g[1], g[2] - 1) || !api.isBlockInLoadedChunk(g[0], g[1], g[2])) return;
+  }
   createFixtures();
 }
 
-function isGachaBlock(x, y, z) {
-  const g = toWorld("lobby", CFG.areas.lobby.gacha);
-  return typeof x === "number" && x >= g[0] - 1 && x <= g[0] && z >= g[2] - 1 && z <= g[2] && y >= g[1] && y <= g[1] + 3;
+// 右クリックされたブロックがどのガチャ台か (なければ null)
+function gachaAt(x, y, z) {
+  if (typeof x !== "number") return null;
+  return Object.keys(CFG.areas.lobby.gacha).find(function (key) {
+    const g = toWorld("lobby", CFG.areas.lobby.gacha[key]);
+    return x >= g[0] - 1 && x <= g[0] && z >= g[2] - 1 && z <= g[2] && y >= g[1] && y <= g[1] + 3;
+  }) || null;
 }
 
 // ============================================================
@@ -1191,7 +1427,10 @@ const PLANS = {
     B.r(-6, 0, -6, 5, 0, 5, "Block of Quartz");
     B.r(-3, 0, -3, 2, 0, 2, "Smooth Diorite");
     B.r(-1, 0, -1, 0, 0, 0, LOBBY_MARK);
-    B.r(-1, 1, -1, 0, 4, 0, "Invisible Solid");            // ガチャ台の当たり判定
+    for (const key in L.gacha) {                           // ガチャ台の当たり判定
+      const g = L.gacha[key];
+      B.r(g[0] - 1, 1, g[2] - 1, g[0], 4, g[2], "Invisible Solid");
+    }
     // 壁: 窓、柱、照明
     B.r(-9, 2, 15, -6, 4, 15, "Light Blue Glass");
     B.r(5, 2, 15, 8, 4, 15, "Light Blue Glass");
@@ -1489,6 +1728,7 @@ function enterMode(id, modeKey, opt) {
   if (!getParty(id, count).length) {
     return tell(id, count + "体用のパーティに相棒がいません。!menu の「パーティ編成」で" + count + "体用に入れてください。", COL.bad);
   }
+  finishShow(id, true);
   closeMenu(id);
   p.mode = modeKey;
   p.quitAt = 0;
@@ -1901,13 +2141,14 @@ function updateBoard(id) {
 const COMMANDS = {
   help: function (id) {
     tell(id, "!play 1 / 2 / duel / solo 出撃 / !duel 1 または 2 / !solo 1 または 2 / !lobby 帰還 / !rank 順位", COL.info);
-    tell(id, "!menu 育成メニュー / !close 閉じる / !gacha 1回 / !gacha10 10連 / !gear 装備強化 / !enchant エンチャント", COL.info);
+    tell(id, "!menu 育成メニュー / !close 閉じる / !gacha 1回 / !gacha10 10連 / !event イベント (!event 10 で10連) / !gear 装備強化 / !enchant エンチャント", COL.info);
     if (isAdmin(id)) tell(id, "管理者: !buildworld [エリア名] / !addcoins 数 / !addgems 数", COL.dim);
   },
   menu: function (id) { openMenu(id); },
   close: function (id) { closeMenu(id); },
-  gacha: function (id) { doGacha(id, 1, "coins"); },
-  gacha10: function (id) { doGacha(id, 10, "coins"); },
+  gacha: function (id) { doGacha(id, "normal", 1, "coins"); },
+  gacha10: function (id) { doGacha(id, "normal", 10, "coins"); },
+  event: function (id, arg) { doGacha(id, "event", arg === "10" ? 10 : 1, "coins"); },
   gear: function (id) { openShopAt(id, "mpp_gear"); },
   enchant: function (id) { openShopAt(id, "mpp_enchant"); },
   lobby: function (id) {
@@ -3091,6 +3332,7 @@ function setupPlayer(id, joined) {
     // 攻撃の可否は onPlayerDamagingOtherPlayer で決めるので、狙うこと自体は常に許可しておく
     api.setTargetedPlayerSettingForEveryone(id, "canAttack", true, true);
   });
+  tint(id);                  // 演出の途中でコードが保存し直された場合の戻し忘れ対策
   setAura(id);
   safe("gear", function () { givePlayerGear(id); });
   refreshShop(id);
@@ -3110,7 +3352,10 @@ function setupPlayer(id, joined) {
 onPlayerJoin = (id) => { safe("join", function () { setupPlayer(id, true); }); };
 
 onPlayerLeave = (id) => {
+  if (!PL[id]) return;
   leaveMode(id, true);
+  PL[id].show = null;
+  removeGroup("capsule:" + id);
   savePlayer(id);
   closeMenu(id);
   delete PL[id];
@@ -3157,10 +3402,13 @@ tick = (ms) => {
     removeOldMeshes();
     safe("strayMobs", removeStrayMobs);
   }
-  for (let i = TIMERS.length - 1; i >= 0; i--) {
-    if (TIMERS[i].at <= now) safe("timer", TIMERS.splice(i, 1)[0].fn);
-  }
+  // 処理が止まって複数たまったときも、予定の早い順に実行する
+  const due = [];
+  for (let i = TIMERS.length - 1; i >= 0; i--) if (TIMERS[i].at <= now) due.unshift(TIMERS.splice(i, 1)[0]);
+  due.sort(function (a, b) { return a.at - b.at; });
+  for (const t of due) safe("timer", t.fn);
   if (BUILD) safe("build", buildTick);
+  safe("showTick", showTick);
   for (const k in MODE_HANDLERS) {
     if (MODE_HANDLERS[k].onTick) safe("mode " + k, function () { MODE_HANDLERS[k].onTick(ms); });
   }
@@ -3187,8 +3435,10 @@ onPlayerAltAction = (id, x, y, z, block, targetEId) => {
     }
     if (p.mode) return battleAltAction(id, targetEId);
     if (!targetEId && /Enchanting Table$/.test(block)) return;      // 棒を持ったまま台を開いてもメニューを出さない
-    if ((targetEId && FIX.gacha[targetEId]) || (FIX.ready && !targetEId && isGachaBlock(x, y, z))) {
-      return doGacha(id, api.isPlayerCrouching(id) ? 10 : 1, "coins");
+    const machine = targetEId ? FIX.gacha[targetEId] : FIX.ready ? gachaAt(x, y, z) : null;
+    if (machine) {
+      const ten = machine === "ten" || (machine === "event" && api.isPlayerCrouching(id));
+      return doGacha(id, machine === "event" ? "event" : "normal", ten ? 10 : 1, "coins");
     }
     if (targetEId && targetEId === FIX.npcGear) return openShopAt(id, "mpp_gear");
     if (targetEId && targetEId === FIX.npcEnchant) return openShopAt(id, "mpp_enchant");

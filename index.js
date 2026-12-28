@@ -34,27 +34,34 @@ const CFG = {
       gatePadZ: [-14, -12],
     },
     ffa1: {
-      name: "自由乱闘アリーナ(1体)", origin: [100, 80, 0], half: 22, top: 14,
+      name: "自由乱闘 ソロ会場", origin: [100, 80, 0], half: 22, top: 14,
       entry: [0, 2, 0],
       spawns: [[-18, 1, -8], [18, 1, 8], [-18, 1, 8], [18, 1, -8], [-8, 1, -18], [8, 1, 18], [8, 1, -18], [-8, 1, 18]],
     },
     ffa2: {
-      name: "自由乱闘アリーナ(2体)", origin: [-100, 80, 0], half: 26, top: 14,
+      name: "自由乱闘 ダブル会場", origin: [-100, 80, 0], half: 26, top: 14,
       entry: [0, 2, 0],
       spawns: [[-22, 1, -9], [22, 1, 9], [-22, 1, 9], [22, 1, -9], [-9, 1, -22], [9, 1, 22], [9, 1, -22], [-9, 1, 22]],
     },
     duel: {
-      name: "1vs1 タイマンアリーナ", origin: [0, 80, 100], half: 14, top: 12,
+      name: "1vs1 会場", origin: [0, 80, 100], half: 14, top: 12,
       entry: [0, 5, -17],                 // 待機デッキ
       wait: [[-3, 5, -17], [3, 5, -17]],
       signs: [[-3, 6.2, -19.6], [3, 6.2, -19.6]],   // 1体戦 / 2体戦 の受付板
       red: [-11, 1, 0], blue: [11, 1, 0], // 赤コーナー / 青コーナー
     },
     solo: {
-      name: "ソロ稼ぎアリーナ", origin: [0, 80, -100], half: 18, top: 12,
+      name: "ソロ稼ぎ会場", origin: [0, 80, -100], half: 18, top: 12,
       entry: [0, 1, 0],
       mobSpawns: [[-14, 1, -6], [14, 1, 6], [-14, 1, 6], [14, 1, -6], [-6, 1, -14], [6, 1, 14], [6, 1, -14], [-6, 1, 14]],
     },
+  },
+  // 2部屋目以降の原点。1部屋目は上の areas。行を足す / 消すと部屋数が変わる (間隔は half x 2 + 20 以上あける)
+  rooms: {
+    ffa1: [[180, 80, 0], [260, 80, 0]],
+    ffa2: [[-190, 80, 0], [-280, 80, 0]],
+    duel: [[-70, 80, 100], [70, 80, 100], [-140, 80, 100], [140, 80, 100], [0, 80, 165], [-70, 80, 165], [70, 80, 165], [-140, 80, 165], [140, 80, 165]],
+    solo: [[-70, 80, -100], [70, 80, -100], [-140, 80, -100], [140, 80, -100]],
   },
   areaMargin: 9,      // 現在地判定で外側に広げる幅
   voidDepth: 12,      // 床からこれだけ落ちたらロビーへ戻す
@@ -62,8 +69,8 @@ const CFG = {
   build: { opsPerTick: 10, maxRect: [16, 8, 16], maxBlocks: 256, viewHeight: 15, stallTicks: 600 },
 
   modes: {
-    ffa1: { name: "自由乱闘 (1体モード)", area: "ffa1", party: 1 },
-    ffa2: { name: "自由乱闘 (2体モード)", area: "ffa2", party: 2 },
+    ffa1: { name: "自由乱闘 ソロ (1体)", area: "ffa1", party: 1 },
+    ffa2: { name: "自由乱闘 ダブル (2体)", area: "ffa2", party: 2 },
     duel: { name: "1vs1 タイマン待機所", area: "duel", party: 1 },
     solo: { name: "一人用ソロ稼ぎ", area: "solo", party: 1 },
   },
@@ -197,10 +204,11 @@ const CFG = {
     creditMs: 8000,           // 落下などの死亡を、直前に攻撃した人の撃破とみなす時間
     pvpCap: 18, pvpHalf: 30,  // 対人ダメージ = pvpCap x ATK / (ATK + pvpHalf)。育成差で一撃にならないための頭打ち
     pveMul: 1.6,              // モブに対する相棒の攻撃倍率
-    maxUnits: 60,             // 召喚中モブの総数の上限 (敵モブだけがこの制限で待たされる)
+    maxUnits: 100,            // 召喚中モブの総数の上限 (敵モブだけがこの制限で待たされる)
   },
   // xp は編成中の相棒に入る経験値
   ffa: {
+    roomMax: 8,               // 1部屋の定員
     ffa1: { coins: 35, gems: 10, xp: 40 },
     ffa2: { coins: 45, gems: 12, xp: 50 },
     bountyFrom: 3, bountyPerStreak: 20, bountyMax: 200,
@@ -211,7 +219,7 @@ const CFG = {
     lose: { rating: -15, coins: 15, gems: 0, xp: 20 },
   },
   solo: {
-    maxPlayers: 5, maxAlive: 5, spawnMs: 700, restMs: 4000, bossEvery: 5, dropGemRate: 0.4,
+    maxAlive: 5, spawnMs: 700, restMs: 4000, bossEvery: 5, dropGemRate: 0.4,
     foes: [
       { type: "Draugr Zombie", name: "ドラウグゾンビ", from: 1, hp: 60, atk: 6, spd: 0.8 },
       { type: "Wolf", name: "はぐれオオカミ", from: 2, hp: 50, atk: 6, spd: 1.05 },
@@ -238,8 +246,22 @@ const CFG = {
   // メッシュ総数の上限は400。固定設置物とカプセルの分を残し、メニュー全体は meshBudget まで
   // modelRight, modelNear: 本物のモブが立つ位置 (パネル中央からの右方向と手前方向)
   // tagUp: 名札の文字はメッシュの下端からこの高さに出る。charW: 文字1pxあたりの全角の幅。どちらも実機の画面から測った値
-  menu: { dist: 3.2, centerY: 1.72, width: 4.9, height: 3.1, meshBudget: 252, closeDist: 6, mobsPerPage: 6, tagUp: 0.55, charW: 0.0043, modelRight: -1.12, modelNear: 0.85 },
+  menu: { dist: 3.2, centerY: 1.72, width: 4.9, height: 3.1, meshBudget: 252, jobsPerTick: 12, closeDist: 6, mobsPerPage: 6, tagUp: 0.55, charW: 0.0043, modelRight: -1.12, modelNear: 0.85 },
 };
+
+// 部屋を複製する。キーは "ffa1" (1部屋目), "ffa1-2", "ffa1-3" ... で、中身は1部屋目と同じ
+const ROOMS = {};         // 種類 -> 部屋のキーの一覧
+for (const kind of Object.keys(CFG.areas)) {
+  const base = CFG.areas[kind];
+  base.kind = kind;
+  base.room = 1;
+  ROOMS[kind] = [kind].concat((CFG.rooms[kind] || []).map(function (origin, i) {
+    const key = kind + "-" + (i + 2);
+    CFG.areas[key] = Object.assign({}, base, { origin: origin, room: i + 2, name: base.name + " ルーム" + (i + 2) });
+    return key;
+  }));
+  if (ROOMS[kind].length > 1) base.name += " ルーム1";
+}
 
 const STAT_KEYS = ["hp", "atk", "def", "spd"];
 const STAT_NAMES = { hp: "HP", atk: "ATK", def: "DEF", spd: "SPD" };
@@ -270,6 +292,10 @@ function safe(label, fn) {
     if (!errorSeen[key]) {
       errorSeen[key] = true;
       api.log("[MPP] " + key);
+      // ログを見なくても気づけるよう、管理者にはチャットでも知らせる
+      for (const id in PL) {
+        try { if (isAdmin(id)) api.sendMessage(id, "[不具合の記録] " + key, { color: "#ff8080" }); } catch (e2) { /* 通知の失敗は無視 */ }
+      }
     }
     return undefined;
   }
@@ -401,7 +427,6 @@ function removeOldMeshes() {
 
 // 全員に見える看板用のネームタグ
 const LABELS = {};        // entityId -> 看板の表示内容
-const BLANK_TAG = { backgroundColor: "rgba(0, 0, 0, 0)", content: [{ str: " ", style: { fontSize: "1px" } }], healthbar: { display: "never" } };
 function setLabelAll(id, title, subtitle, color) {
   LABELS[id] = {
     backgroundColor: "rgba(15, 18, 30, 0.8)",
@@ -410,11 +435,14 @@ function setLabelAll(id, title, subtitle, color) {
     healthbar: { display: "never" },
   };
   api.setTargetedPlayerSettingForEveryone(id, "nameTagInfo", LABELS[id], true);
-  for (const q in PL) if (PL[q].menu && PL[q].menu.ui) api.setOtherEntitySetting(q, id, "nameTagInfo", BLANK_TAG);
+  for (const q in PL) if (PL[q].menu && PL[q].menu.ui) api.setOtherEntitySetting(q, id, "nameTagInfo", null);
 }
 // 看板の文字は壁やパネルを透けて見えるので、育成メニューを開いている間は本人にだけ消す
+function showLabel(id, e, visible) {
+  if (LABELS[e]) safe("labels", function () { api.setOtherEntitySetting(id, e, "nameTagInfo", visible ? LABELS[e] : null); });
+}
 function showLabels(id, visible) {
-  for (const e in LABELS) safe("labels", function () { api.setOtherEntitySetting(id, e, "nameTagInfo", visible ? LABELS[e] : BLANK_TAG); });
+  for (const e in LABELS) showLabel(id, e, visible);
 }
 
 function setInteractAll(id, prompt) {
@@ -517,7 +545,7 @@ function unpackData(raw) {
 
 function loadPlayer(id) {
   const p = {
-    d: null, canSave: true, dirtyAt: 0, area: null, mode: null, menu: null, sel: null,
+    d: null, canSave: true, dirtyAt: 0, area: null, mode: null, room: null, menu: null, sel: null,
     lastAlt: 0, gachaUntil: 0, show: null, gateUntil: 0, hudSig: "", boardSig: "",
     b: null,                       // 出撃中だけある戦闘状態 (startBattle)
     solo: null, queue: 0, quitAt: 0, callUntil: 0, outSecs: 0,
@@ -1341,7 +1369,7 @@ function createFixtures() {
   updateEventSign();
 
   const npc = function (cfg, head, title, sub, prompt, color) {
-    const id = makeMesh("fixture", "Person", { size: 1, pose: "standing", textures: { head: head } }, toWorld("lobby", cfg.pos), title);
+    const id = makeMesh("fixture", "Person", { size: 1, pose: "standing", textures: { head: head } }, toWorld("lobby", cfg.pos));
     if (id === null) return null;
     api.setTargetedPlayerSettingForEveryone(id, "lockHeadToBody", true, true);
     api.setEntityRotation(id, 0, cfg.yaw, 0);
@@ -1428,6 +1456,7 @@ function planner(areaKey) {
   const area = CFG.areas[areaKey], o = area.origin, h = area.half, ops = [], seen = {};
   const M = CFG.build.maxRect;
   const B = {
+    room: area.room,
     r: function (x1, y1, z1, x2, y2, z2, block) {
       const lo = [Math.min(x1, x2), Math.min(y1, y2), Math.min(z1, z2)];
       const hi = [Math.max(x1, x2), Math.max(y1, y2), Math.max(z1, z2)];
@@ -1607,7 +1636,8 @@ const PLANS = {
     B.s4(-5, 1, -7, -4, 2, -6, "Diorite Bricks");          // 遮蔽物
     B.s4(-13, 1, -13, -13, 5, -13, "Stone Bricks");
     B.s4(-13, 6, -13, -13, 6, -13, "Glow Lamp");
-    // 待機デッキ (北側の外。ここから試合を見下ろす)
+    if (B.room > 1) return;
+    // 待機デッキ (1部屋目だけ。北側の外から試合を見下ろす)
     B.r(-7, 4, -21, 6, 11, -15, "Air");
     B.r(-7, 4, -21, 6, 4, -15, "Diorite Bricks");
     B.r(-6, 4, -20, 5, 4, -16, "Light Blue Concrete");
@@ -1636,12 +1666,17 @@ const PLANS = {
 
 function startBuild(id, only) {
   if (BUILD) return tell(id, "建築中です。完了までお待ちください。", COL.info);
-  const keys = only ? [only] : Object.keys(PLANS);
-  if (only && !PLANS[only]) return tell(id, "エリア名: " + Object.keys(PLANS).join(" / "), COL.bad);
+  // 種類の名前ならその全部屋、部屋のキーなら1部屋、new なら未建築の部屋だけ
+  const all = Object.keys(CFG.areas);
+  const keys = !only ? all : only === "new" ? all.filter(function (k) { return !getBuilt()[k]; })
+    : ROOMS[only] || all.filter(function (k) { return k === only; });
+  if (!keys.length) {
+    return tell(id, only === "new" ? "未建築の部屋はありません。" : "エリア名: " + Object.keys(ROOMS).join(" / ") + " / new (未建築だけ) / duel-3 のような部屋名", COL.bad);
+  }
   const ops = [];
   for (const k of keys) {
     const B = planner(k);
-    PLANS[k](B);
+    PLANS[CFG.areas[k].kind](B);
     for (const op of B.ops) ops.push(op);
   }
   // 戦闘中の人をロビーへ戻してから建てる
@@ -1691,8 +1726,8 @@ function buildTick() {
     }
     if (!ready) {
       if (++b.stall < CFG.build.stallTicks) return;     // 読み込み待ち
-      b.failed[op.area] = true;
-      while (b.i < b.ops.length && b.ops[b.i].area === op.area) b.i++;   // このエリアは諦めて次へ
+      // このエリアは諦めて次へ。建築者が抜けたあとは先へ進めないので、残り全部を未完了にする
+      while (b.i < b.ops.length && (!online || b.ops[b.i].area === op.area)) b.failed[b.ops[b.i++].area] = true;
       b.stall = 0;
       break;
     }
@@ -1760,6 +1795,7 @@ function leaveMode(id, quitting) {
   if (!p || !p.mode) return;
   if (h && h.onLeave) safe("onLeave", function () { h.onLeave(id); });
   p.mode = null;
+  p.room = null;
   endBattle(id, quitting);
   if (quitting) return;
   setAura(id);
@@ -1780,19 +1816,54 @@ function toLobby(id) {
   api.setCameraDirection(id, L.look);
 }
 
-function enterMode(id, modeKey, opt) {
+function roomPlayers(room) {
+  let n = 0;
+  for (const q in PL) if (PL[q].room === room) n++;
+  return n;
+}
+function builtRooms(kind) { return ROOMS[kind].filter(function (k) { return getBuilt()[k]; }); }
+
+// 入る部屋を決める。number を省略したときは、乱闘は人がいる部屋、ソロ稼ぎは空き部屋。入れなければ null
+function pickRoom(id, modeKey, number) {
+  const kind = CFG.modes[modeKey].area, name = CFG.modes[modeKey].name, rooms = builtRooms(kind);
+  if (!rooms.length) {
+    tell(id, name + " はまだ建築されていません。", COL.bad);
+    return null;
+  }
+  if (kind === "duel") {                    // 待機所は1部屋目だけにある。試合の部屋は対戦相手が決まってから選ぶ
+    if (rooms[0] === kind) return kind;
+    tell(id, "1vs1の待機所がまだ建築されていません。", COL.bad);
+    return null;
+  }
+  const max = kind === "solo" ? 1 : CFG.ffa.roomMax;
+  if (number) {
+    const key = ROOMS[kind][number - 1];
+    if (rooms.indexOf(key) >= 0 && roomPlayers(key) < max) return key;
+    tell(id, "ルーム" + number + " は" + (rooms.indexOf(key) >= 0 ? "満員です。" : "ありません。"), COL.bad);
+    return null;
+  }
+  const open = rooms.filter(function (k) { return roomPlayers(k) < max; });
+  if (open.length) return open.reduce(function (a, b) { return roomPlayers(b) > roomPlayers(a) ? b : a; });
+  tell(id, name + " は全" + rooms.length + "部屋が満員です。少し待ってから入ってください。", COL.bad);
+  return null;
+}
+
+// number = 部屋の番号 (省略で自動)
+function enterMode(id, modeKey, opt, number) {
   const p = PL[id], mode = CFG.modes[modeKey], h = MODE_HANDLERS[modeKey];
   if (BUILD) return tell(id, "建築中は出撃できません。", COL.bad);
   if (p.mode) return tell(id, "先に !lobby でロビーへ戻ってください。", COL.bad);
-  if (!getBuilt()[mode.area]) return tell(id, mode.name + " はまだ建築されていません。", COL.bad);
   if (!h || !api.isAlive(id)) return;
   const count = h.partySize ? h.partySize(id, opt) : mode.party;
   if (!getParty(id, count).length) {
     return tell(id, count + "体用のパーティに相棒がいません。!menu の「パーティ編成」で" + count + "体用に入れてください。", COL.bad);
   }
+  const room = pickRoom(id, modeKey, number);
+  if (!room) return;
   finishShow(id, true);
   closeMenu(id);
   p.mode = modeKey;
+  p.room = room;
   p.quitAt = 0;
   const ok = safe("onEnter", function () {
     h.onEnter(id, opt);
@@ -1854,8 +1925,8 @@ const BUTTON_BLOCKS = {
   common: "Gray Concrete", rare: "Blue Concrete", epic: "Purple Concrete", legendary: "Orange Concrete", mythic: "Yellow Concrete",
 };
 // 「戻る」で行くページ。ここにないページは最初の画面へ戻る
-const PAGE_PARENT = { level: "grow", limit: "grow", stats: "grow", trait: "grow", skill: "grow", dexmob: "dex" };
-const MOBLESS_PAGES = ["home", "mobs", "dex", "sortie", "record"];
+const PAGE_PARENT = { level: "grow", limit: "grow", stats: "grow", trait: "grow", skill: "grow", dexmob: "dex", roomffa1: "sortie", roomffa2: "sortie" };
+const MOBLESS_PAGES = ["home", "mobs", "dex", "sortie", "roomffa1", "roomffa2", "record"];
 
 function mobIcon(m) { return "Caught Mob " + CFG.mobs[m.typeId].type.replace(/ /g, "_") + " Default"; }
 function canLimitBreak(m) { return shardNeed(m) > 0 && m.shards >= shardNeed(m); }
@@ -1878,6 +1949,20 @@ function pagedItems(p, list, make) {
     items.push({ label: "次ページ " + (p.menu.scroll + 1) + "/" + pages, look: "nav", run: function (id, q) { q.menu.scroll = (q.menu.scroll + 1) % pages; } });
   }
   return items;
+}
+
+function ffaRoomPage(mode) {
+  const max = CFG.ffa.roomMax, built = getBuilt();
+  return {
+    title: mode === "ffa1" ? "乱闘ソロ" : "乱闘ダブル", note: "定員 " + max + "人 / おまかせは人がいる部屋へ入ります",
+    items: [{ label: "おまかせ", run: function (id) { enterMode(id, mode, 0); } }].concat(ROOMS[mode].slice(0, 8).map(function (k, i) {
+      const n = roomPlayers(k), ok = built[k] && n < max;
+      return {
+        label: "ルーム" + (i + 1) + " " + (built[k] ? n + "人" : "未建築"), look: ok ? null : "nav",
+        run: function (id) { enterMode(id, mode, 0, i + 1); },
+      };
+    })),
+  };
 }
 
 // 各ページは { title, note, items } を返す。items の並びがそのまま番号 1〜9 になる
@@ -1982,15 +2067,19 @@ const PAGES = {
   },
   sortie: function () {
     const go = function (mode, n) { return function (id) { enterMode(id, mode, n); }; };
+    const free = function (kind, used) { return Math.max(0, builtRooms(kind).length - used) + "/" + ROOMS[kind].length; };
+    const solo = ROOMS.solo.filter(function (k) { return roomPlayers(k) > 0; }).length;
     return {
-      title: "出撃する", note: "選ぶとすぐに戦闘場へ移動します",
+      title: "出撃する", note: "空き部屋: ソロ稼ぎ " + free("solo", solo) + "  1vs1 " + free("duel", DUEL.matches.length) + "\n乱闘は次の画面で部屋を選べます",
       items: [
-        { label: "FFA 1体", run: go("ffa1", 0) }, { label: "FFA 2体", run: go("ffa2", 0) },
-        { label: "ソロ 1体", run: go("solo", 1) }, { label: "ソロ 2体", run: go("solo", 2) },
+        { label: "乱闘ソロ", run: goPage("roomffa1") }, { label: "乱闘ダブル", run: goPage("roomffa2") },
+        { label: "稼ぎ 1体", run: go("solo", 1) }, { label: "稼ぎ 2体", run: go("solo", 2) },
         { label: "1vs1 1体", run: go("duel", 1) }, { label: "1vs1 2体", run: go("duel", 2) },
       ],
     };
   },
+  roomffa1: function () { return ffaRoomPage("ffa1"); },
+  roomffa2: function () { return ffaRoomPage("ffa2"); },
   record: function (p) {
     const d = p.d, info = function (t) { return { label: t, look: "info" }; };
     return {
@@ -2078,17 +2167,13 @@ function openMenu(id, page) {
   closeMenu(id);
   const pos = api.getPosition(id);
   const f = chooseFacing(pos, api.getPlayerFacingInfo(id).dir);
-  p.menu = { page: page || "home", scroll: 0, step: 1, preview: false, announce: true, anchor: pos, f: f, ui: null };
+  p.menu = { page: page || "home", scroll: 0, step: 1, preview: false, jobs: [], ready: false, sig: {}, announce: true, anchor: pos, f: f, ui: null };
   api.setCameraDirection(id, [f[0], 0, f[1]]);
-  p.menu.ui = safe("menuMeshes", function () { return createMenuMeshes(id, p.menu); }) || null;
-  if (!p.menu.ui) {
-    removeGroup("menu:" + id);
-    tell(id, "今は3D表示が混み合っています。チャットの番号で操作してください。", COL.info);
-  }
-  if (p.menu.ui) showLabels(id, false);
+  if (!queueMenuMeshes(id, p.menu)) menuCrowded(id);
   sound(id, "rpgBookOpen");
   renderMenu(id);
   updateHud(id);
+  runMenuJobs(id);
 }
 
 function closeMenu(id) {
@@ -2132,44 +2217,69 @@ function buttonSpot(i, rows) {
 function buttonRows(count) { return Math.ceil((count + 1) / 2); }
 
 // 文字はボタンより手前にある分だけ外側へずれて見えるので、目の位置を基準に内側へ寄せる
-const TEXT_NEAR = 0.25;
+// 文字の台は板の中に隠し、文字だけが手前に見えるようにする
+const TEXT_NEAR = 0, ANCHOR = 0.02;
+const ANCHOR_BLOCKS = ["Black Concrete", "Gray Concrete", "Blue Concrete", "Red Concrete", "Green Concrete"];   // 同じ種類は近い100個しか表示されないので散らす
 function textPos(menu, r, u) {
   const C = CFG.menu, k = (C.dist - TEXT_NEAR) / (C.dist - 0.08), eyeU = 1.6 - C.centerY;
-  return panelPos(menu, r * k, eyeU + (u - eyeU) * k - C.tagUp + 0.05, TEXT_NEAR);
+  return panelPos(menu, r * k, eyeU + (u - eyeU) * k - C.tagUp + ANCHOR / 2, TEXT_NEAR);
 }
 
-// 失敗したら null (呼び出し側がグループごと削除する)
-function createMenuMeshes(id, menu) {
+function menuCrowded(id) {
+  const menu = PL[id].menu;
+  menu.ui = null;
+  menu.jobs = [];
+  removeGroup("menu:" + id);
+  tell(id, "今は3D表示が混み合っています。チャットの番号で操作してください。", COL.info);
+}
+
+// 1回の処理時間には上限があり、超えると途中で打ち切られる。作業を細かく分けて数tickで進める (毎tick最低1つは進む)
+function runMenuJobs(id) {
+  const menu = PL[id] && PL[id].menu;
+  if (!menu) return;
+  for (let n = 0; n < CFG.menu.jobsPerTick && menu.jobs.length && (n === 0 || !api.isNearInterrupt()); n++) {
+    const job = menu.jobs.shift();       // 先に外す。失敗しても残りの表示は続ける
+    safe("menuDraw", job);
+    if (!PL[id] || PL[id].menu !== menu) return;
+  }
+}
+
+// メッシュの空きがなければ false
+function queueMenuMeshes(id, menu) {
   const C = CFG.menu, group = "menu:" + id;
-  if (meshCount("menu:") + MENU_MESHES > C.meshBudget) return null;
-  let ok = true;
-  const add = function (type, opts, pos) {
-    if (!ok) return null;
-    const e = makeMesh(group, type, opts, pos);
-    if (e === null) { ok = false; return null; }
-    // 先に全員 (後から来る人も含む) へ非表示にしてから、本人だけ表示に戻す
-    api.setTargetedPlayerSettingForEveryone(e, "canSee", false, true);
-    api.setOtherEntitySettings(id, e, { canSee: true, canAttack: false });
-    return e;
+  let open = 0;
+  for (const q in PL) if (PL[q].menu && PL[q].menu.ui) open++;
+  if ((open + 1) * MENU_MESHES > C.meshBudget) return false;
+  const ui = menu.ui = { lines: {}, buttons: [], labels: [], looks: [] };
+  let anchors = 0;
+  const block = function (name, size, pos, keep) {
+    menu.jobs.push(function () {
+      const e = makeMesh(group, "BloxdBlock", { blockName: name, size: size }, pos);
+      if (e === null) return menuCrowded(id);
+      // 先に全員 (後から来る人も含む) へ非表示にしてから、本人だけ表示に戻す
+      api.setTargetedPlayerSettingForEveryone(e, "canSee", false, true);
+      api.setOtherEntitySettings(id, e, { canSee: true, canAttack: false });
+      if (keep) keep(e);
+    });
   };
-  const block = function (name, r, u, near, w, h, d) {
-    return add("BloxdBlock", { blockName: name, size: panelSize(menu, w, h, d) }, panelPos(menu, r, u, near));
+  const text = function (r, u, keep) {
+    block(ANCHOR_BLOCKS[anchors++ % ANCHOR_BLOCKS.length], [ANCHOR, ANCHOR, ANCHOR], textPos(menu, r, u), keep);
   };
-  // 文字だけを出す見えない箱
-  const text = function (r, u) {
-    const e = add("Box", { width: 0.1, height: 0.1, depth: 0.1, diffuseColor: [0, 0, 0] }, textPos(menu, r, u));
-    if (e !== null) api.setOtherEntitySetting(id, e, "opacity", 0);
-    return e;
-  };
-  const ui = { lines: {}, buttons: [], labels: [], looks: [], shown: [], rows: 0 };
-  block("Black Concrete", 0, 0, 0, C.width, C.height, 0.06);                          // 背面
-  for (const k in MENU_LINES) ui.lines[k] = text(MENU_LINES[k][0], MENU_LINES[k][1]);
+  block("Black Concrete", panelSize(menu, C.width, C.height, 0.06), panelPos(menu, 0, 0, 0));       // 背面
+  Object.keys(MENU_LINES).forEach(function (k) {
+    text(MENU_LINES[k][0], MENU_LINES[k][1], function (e) { ui.lines[k] = e; });
+  });
   for (let i = 0; i < 10; i++) {    // 0〜8 = 番号1〜9、9 = 番号0 (戻る)。大きさと色は renderMenu が決める
     const at = buttonSpot(i, 5);
-    ui.buttons.push(block("Blue Concrete", at.r, at.u, 0.08, BTN.w, at.h, 0.08));
-    ui.labels.push(text(at.r, at.u));
+    block("Blue Concrete", panelSize(menu, BTN.w, at.h, 0.08), panelPos(menu, at.r, at.u, 0.08), function (e) { ui.buttons[i] = e; });
+    text(at.r, at.u, function (e) { ui.labels[i] = e; });
   }
-  return ok ? ui : null;
+  for (const e in LABELS) menu.jobs.push(function () { showLabel(id, e, false); });
+  menu.jobs.push(function () {
+    menu.ready = true;
+    drawMenu(id);
+  });
+  return true;
 }
 
 // メニューの前に立つ本物のモブ。本人にだけ見え、戦わず、本人の方を見続ける
@@ -2182,6 +2292,15 @@ function modelPos(menu) {
     if (api.getBlockSolidity(Math.floor(pos[0]), h - 1, Math.floor(pos[2]))) return [pos[0], h, pos[2]];
   }
   return [pos[0], menu.anchor[1], pos[2]];
+}
+
+// 開いた本人以外には、どの方法でも見えないようにする
+function hideModel(e, owner) {
+  api.setTargetedPlayerSettingForEveryone(e, "canSee", false, true);
+  api.setTargetedPlayerSettingForEveryone(e, "opacity", 0, true);
+  api.setTargetedPlayerSettingForEveryone(e, "canAttack", false, true);
+  for (const q in PL) if (q !== owner && api.playerIsInGame(q)) api.setOtherEntitySettings(q, e, { canSee: false, opacity: 0, canAttack: false });
+  api.setOtherEntitySettings(owner, e, { canSee: true, opacity: 1, canAttack: false });
 }
 
 function removeModel(id) {
@@ -2202,23 +2321,26 @@ function renderModel(id, menu, m) {
   if (!def) return;
   const pos = modelPos(menu);
   if (menu.model) {
+    // 出した直後は相手側の読み込みが終わっておらず、設定が抜けることがあるので数回かけ直す
+    if (menu.model.hides < 4) {
+      menu.model.hides++;
+      safe("menuMobHide", function () { hideModel(menu.model.id, id); });
+    }
     const q = api.getPosition(menu.model.id);
     if (Math.hypot(q[0] - pos[0], q[1] - pos[1], q[2] - pos[2]) > 0.3) api.setPosition(menu.model.id, pos[0], pos[1], pos[2]);
     return;
   }
   spawning = true;
   const e = safe("menuMob", function () {
-    return api.attemptSpawnMob(def.type, pos[0], pos[1], pos[2], { name: def.name, playSoundOnSpawn: false });
+    return api.attemptSpawnMob(def.type, pos[0], pos[1], pos[2], { playSoundOnSpawn: false });
   });
   spawning = false;
   if (e === null || e === undefined) return;    // モブ数の上限など。次の毎秒処理で再試行
   MODELS[e] = id;
-  menu.model = { id: e, typeId: m.typeId };
+  menu.model = { id: e, typeId: m.typeId, hides: 0 };
   const hidden = safe("menuMobHide", function () {
     api.setMobSetting(e, "metaInfo", MOB_MARK);
-    api.setTargetedPlayerSettingForEveryone(e, "canSee", false, true);
-    api.setTargetedPlayerSettingForEveryone(e, "canAttack", false, true);
-    api.setOtherEntitySettings(id, e, { canSee: true, canAttack: false, nameTagInfo: BLANK_TAG });
+    hideModel(e, id);
     return true;
   });
   if (!hidden) {      // ほかの人に見えてしまうくらいなら出さない
@@ -2239,7 +2361,7 @@ function tagInfo(text, color, bg, width, maxPx, icon) {
   let len = icon ? 1.6 : 0;
   for (const ch of text) len += ch.charCodeAt(0) < 256 ? 0.55 : 1;
   const px = clamp(Math.floor(width / (Math.max(1, len) * CFG.menu.charW)), 10, maxPx);
-  const content = [{ str: text, style: { color: color, fontSize: px + "px", fontWeight: 700 } }];
+  const content = [{ str: text, style: { color: color, fontSize: px + "px" } }];
   if (icon) content.unshift({ icon: icon, style: { fontSize: Math.round(px * 1.3) + "px" } });
   return { backgroundColor: bg || "rgba(0, 0, 0, 0)", content: content, healthbar: { display: "never" } };
 }
@@ -2280,35 +2402,51 @@ function renderMenu(id) {
     tell(id, (m ? mobTitle(m) + " / " : "") + page.note, COL.dim);
     return;
   }
-  safe("renderMenu", function () {
-    const note = page.note.split("\n");
-    const text = Object.assign(mobLines(m, menu.preview), { title: [page.title, COL.gold], note0: [note[0], COL.white], note1: [note[1], COL.white] });
-    for (const k in MENU_LINES) {
-      const t = text[k];
-      api.setOtherEntitySetting(id, menu.ui.lines[k], "nameTagInfo", t && t[0] ? tagInfo(t[0], t[1], null, MENU_LINES[k][2], MENU_LINES[k][3]) : BLANK_TAG);
-    }
-    renderModel(id, menu, m);
+  drawMenu(id);
+}
 
-    const ui = menu.ui, rows = buttonRows(page.items.length), moved = ui.rows !== rows;
-    ui.rows = rows;
-    ui.buttons.forEach(function (e, i) {
-      const item = i === 9 ? { label: menu.page === "home" ? "閉じる" : "戻る", look: "back" } : page.items[i];
-      const look = !item ? ui.looks[i] : item.on ? "on" : item.look || "normal", at = buttonSpot(i, rows);
-      if (item && (moved || ui.looks[i] !== look || !ui.shown[i])) {
-        ui.looks[i] = look;
+// 今のページをパネルに描く。変わった所だけを更新する
+function drawMenu(id) {
+  const menu = PL[id].menu, ui = menu.ui;
+  if (!ui || !menu.ready) return;      // 作成中。できあがったときにもう一度呼ばれる
+  const p = PL[id], page = currentPage(p), m = selectedMob(p), note = page.note.split("\n");
+  const text = Object.assign(mobLines(m, menu.preview), { title: [page.title, COL.gold], note0: [note[0], COL.white], note1: [note[1], COL.white] });
+  const jobs = menu.jobs = [];
+  const set = function (e, values) {   // 前と同じ内容なら何もしない
+    const sig = JSON.stringify(values);
+    if (menu.sig[e] === sig) return;
+    jobs.push(function () {
+      api.setOtherEntitySettings(id, e, values);
+      menu.sig[e] = sig;
+    });
+  };
+  for (const k in MENU_LINES) {
+    const t = text[k];
+    set(ui.lines[k], { nameTagInfo: t && t[0] ? tagInfo(t[0], t[1], null, MENU_LINES[k][2], MENU_LINES[k][3]) : null });
+  }
+  const rows = buttonRows(page.items.length);
+  ui.buttons.forEach(function (e, i) {
+    const item = i === 9 ? { label: menu.page === "home" ? "閉じる" : "戻る", look: "back" } : page.items[i];
+    const look = item && (item.on ? "on" : item.look || "normal"), at = buttonSpot(i, rows), shape = look + rows;
+    if (item && ui.looks[i] !== shape) {
+      jobs.push(function () {
         reshapeMesh(e, "BloxdBlock", { blockName: BUTTON_BLOCKS[look], size: panelSize(menu, BTN.w, at.h, 0.08) });
         placeMesh(e, panelPos(menu, at.r, at.u, 0.08));
         placeMesh(ui.labels[i], textPos(menu, at.r, at.u));
-      }
-      ui.shown[i] = !!item;
-      const press = !!item && look !== "info";
-      api.setOtherEntitySettings(id, e, { canSee: !!item, interactable: press, interactionPrompt: press ? item.label : null });
-      api.setOtherEntitySetting(id, ui.labels[i], "nameTagInfo", item
+        ui.looks[i] = shape;
+      });
+    }
+    const press = !!item && look !== "info";
+    set(e, { canSee: !!item, interactable: press, interactionPrompt: press ? item.label : null });
+    set(ui.labels[i], {
+      nameTagInfo: item
         ? tagInfo((look === "info" ? "" : (i === 9 ? 0 : i + 1) + ". ") + item.label, look === "info" ? COL.info : COL.white,
           look === "info" ? null : "rgba(0, 0, 0, 0.35)", BTN.w - 0.14, 38, item.icon)
-        : BLANK_TAG);
+        : null,
     });
   });
+  jobs.push(function () { renderModel(id, menu, m); });
+  runMenuJobs(id);
 }
 
 function pressMenu(id, number) {
@@ -2342,7 +2480,7 @@ function updateHud(id) {
   const names = function (count) {
     return getParty(id, count).map(mobTitle).join("\n      ") || "未編成";
   };
-  const where = p.mode ? CFG.modes[p.mode].name : p.area ? CFG.areas[p.area].name : "フィールド";
+  const where = p.mode ? CFG.modes[p.mode].name + (p.mode === "duel" && !p.b ? "" : " ルーム" + CFG.areas[p.room].room) : p.area ? CFG.areas[p.area].name : "フィールド";
   const h = playerMode(id);
   const extra = (h && h.hud && safe("hudLines", function () { return h.hud(id); })) || [];
   const lines = p.menu && p.menu.ui ? [    // メニュー中は文字が重ならないよう最小限にする
@@ -2397,7 +2535,7 @@ const COMMANDS = {
   help: function (id) {
     tell(id, "!play 1 / 2 / duel / solo 出撃 / !duel 1 または 2 / !solo 1 または 2 / !lobby 帰還 / !rank 順位", COL.info);
     tell(id, "!menu 育成メニュー / !dex キャラ図鑑 / !close 閉じる / !gacha 1回 / !gacha10 10連 / !event イベント (!event 10 で10連) / !gear 装備強化 / !enchant エンチャント", COL.info);
-    if (isAdmin(id)) tell(id, "管理者: !buildworld [エリア名] / !addcoins 数 / !addgems 数", COL.dim);
+    if (isAdmin(id)) tell(id, "管理者: !buildworld [エリア名 / new] / !addcoins 数 / !addgems 数", COL.dim);
   },
   menu: function (id) { openMenu(id); },
   dex: function (id) {
@@ -2416,8 +2554,9 @@ const COMMANDS = {
   },
   play: function (id, arg, opt) {
     const key = { 1: "ffa1", 2: "ffa2", duel: "duel", solo: "solo" }[(arg || "").toLowerCase()];
-    if (!key) return tell(id, "!play 1 (1体FFA) / !play 2 (2体FFA) / !play duel / !play solo", COL.info);
-    enterMode(id, key, partyArg(opt));
+    if (!key) return tell(id, "!play 1 (乱闘ソロ) / !play 2 (乱闘ダブル) / !play 1 3 (ルーム3) / !play duel / !play solo", COL.info);
+    const ffa = key === "ffa1" || key === "ffa2";
+    enterMode(id, key, ffa ? 0 : partyArg(opt), ffa ? int(Number(opt), 0, 0, 99) : 0);
   },
   duel: function (id, arg) {
     const n = partyArg(arg);
@@ -2801,8 +2940,8 @@ function stepAlly(u, b, list, now) {
 
 function stepFoe(u, b, now) {
   // 落下や引っかかりでウェーブが終わらなくなるのを防ぐ
-  if (areaAt(u.pos) !== "solo" || u.pos[1] < CFG.areas.solo.origin[1] - 2 || now - u.hurtAt > 25000) {
-    warpUnit(u, soloSpawnPos(b.pos, now - u.hurtAt > 25000 ? 4 : 7));
+  if (areaAt(u.pos) !== PL[u.owner].room || u.pos[1] < CFG.areas[PL[u.owner].room].origin[1] - 2 || now - u.hurtAt > 25000) {
+    warpUnit(u, soloSpawnPos(PL[u.owner].room, b.pos, now - u.hurtAt > 25000 ? 4 : 7));
     u.hurtAt = now;
   }
   const list = [{ id: u.owner, pos: b.pos, isPlayer: true }];
@@ -3112,7 +3251,7 @@ function ffaSpawn(id, areaKey) {
   const spots = CFG.areas[areaKey].spawns.map(function (s) {
     const w = toWorld(areaKey, s);
     let near = 99;
-    for (const q in PL) if (q !== id && PL[q].b && !PL[q].b.dead && PL[q].mode === PL[id].mode) near = Math.min(near, dist(PL[q].b.pos, w));
+    for (const q in PL) if (q !== id && PL[q].b && !PL[q].b.dead && PL[q].room === areaKey) near = Math.min(near, dist(PL[q].b.pos, w));
     return { local: s, near: near };
   }).sort(function (a, b) { return b.near - a.near; });
   return spots.length ? pick(spots.filter(function (s, i) { return i < 3 || s.near === spots[0].near; })).local : CFG.areas[areaKey].entry;
@@ -3135,20 +3274,21 @@ function showBounty(id) {
 }
 
 function makeFfaMode(modeKey, count) {
-  const areaKey = CFG.modes[modeKey].area, R = CFG.ffa[modeKey];
+  const R = CFG.ffa[modeKey];
   return {
     partySize: function () { return count; },
     onEnter: function (id) {
-      placeAt(id, areaKey, ffaSpawn(id, areaKey), true);
+      const room = PL[id].room;
+      placeAt(id, room, ffaSpawn(id, room), true);
       startBattle(id, count);
-      bigText(id, CFG.modes[modeKey].name, 1500);
+      bigText(id, CFG.modes[modeKey].name + " ルーム" + CFG.areas[room].room, 1500);
       tell(id, "2番" + (count === 2 ? "・3番" : "") + "スロットの右クリックで相棒の必殺技、9番スロットでロビーへ戻ります。", COL.info);
     },
     onLeave: function (id) {
       if (PL[id].b) PL[id].b.streak = 0;
       showBounty(id);
     },
-    onRespawn: function (id) { return toWorld(areaKey, ffaSpawn(id, areaKey)); },
+    onRespawn: function (id) { return toWorld(PL[id].room, ffaSpawn(id, PL[id].room)); },
     allowDamage: function (a, v) {
       const x = PL[a].b, y = PL[v].b;
       return !!(x && y && !x.dead && !y.dead && api.now() >= y.safeUntil);
@@ -3185,13 +3325,19 @@ registerMode("ffa2", makeFfaMode("ffa2", 2));
 
 // ---------- 1vs1 ----------
 // phase: "count" (待機所で秒読み) -> "fight" -> "end" (結果表示)。at = そのphaseが終わる時刻
-const DUEL = { queues: { 1: [], 2: [] }, match: null };
+// 部屋の数だけ同時に進む。matches の要素 = { ids, count, room, phase, at, shown }
+const DUEL = { queues: { 1: [], 2: [] }, matches: [] };
 
+function matchOf(id) { return DUEL.matches.find(function (m) { return m.ids.indexOf(id) >= 0; }) || null; }
 function inFight(id) {
-  const m = DUEL.match;
-  return !!m && m.phase === "fight" && m.ids.indexOf(id) >= 0;
+  const m = matchOf(id);
+  return !!m && m.phase === "fight";
 }
-function rivalOf(id) { return DUEL.match.ids[DUEL.match.ids[0] === id ? 1 : 0]; }
+function rivalOf(id) {
+  const m = matchOf(id);
+  return m.ids[m.ids[0] === id ? 1 : 0];
+}
+function endMatch(m) { DUEL.matches = DUEL.matches.filter(function (x) { return x !== m; }); }
 
 function leaveQueue(id) {
   for (const n of [1, 2]) DUEL.queues[n] = DUEL.queues[n].filter(function (q) { return q !== id; });
@@ -3199,8 +3345,8 @@ function leaveQueue(id) {
 }
 
 function joinQueue(id, n) {
-  const p = PL[id], m = DUEL.match;
-  if (m && m.phase === "count" && m.ids.indexOf(id) >= 0) return;
+  const p = PL[id];
+  if (matchOf(id)) return;
   if (!getParty(id, n).length) return tell(id, n + "体用のパーティに相棒がいません。!menu で編成してください。", COL.bad);
   if (p.queue === n) return tell(id, n + "体戦の対戦相手を待っています。", COL.info);
   leaveQueue(id);
@@ -3218,15 +3364,17 @@ function joinQueue(id, n) {
 function duelMatchmake() {
   for (const n of [2, 1]) {
     const q = DUEL.queues[n] = DUEL.queues[n].filter(function (id) { return PL[id] && PL[id].mode === "duel" && getParty(id, n).length; });
-    if (q.length < 2) continue;
-    const ids = [q[0], q[1]];
-    ids.forEach(leaveQueue);
-    DUEL.match = { ids: ids, count: n, phase: "count", at: api.now() + CFG.duel.countMs, shown: 0 };
-    for (const id of ids) {
-      closeMenu(id);
-      tell(id, "対戦相手が決まりました: " + api.getEntityName(rivalOf(id)), COL.gold);
+    while (q.length >= 2) {
+      const room = builtRooms("duel").find(function (k) { return !DUEL.matches.some(function (m) { return m.room === k; }); });
+      if (!room) return;               // 全部屋が試合中。空くまで待機列のまま
+      const ids = q.splice(0, 2);
+      ids.forEach(leaveQueue);
+      DUEL.matches.push({ ids: ids, count: n, room: room, phase: "count", at: api.now() + CFG.duel.countMs, shown: 0 });
+      for (const id of ids) {
+        closeMenu(id);
+        tell(id, "対戦相手が決まりました: " + api.getEntityName(rivalOf(id)) + " (ルーム" + CFG.areas[room].room + ")", COL.gold);
+      }
     }
-    return;
   }
 }
 
@@ -3234,7 +3382,8 @@ function duelFight(m) {
   m.phase = "fight";
   m.at = api.now() + CFG.duel.limitMs;
   m.ids.forEach(function (id, i) {
-    placeAt(id, "duel", CFG.areas.duel[i ? "blue" : "red"], true);
+    PL[id].room = m.room;
+    placeAt(id, m.room, CFG.areas.duel[i ? "blue" : "red"], true);
     startBattle(id, m.count);
     PL[id].b.safeUntil = 0;
     bigText(id, "FIGHT!", 1000, COL.bad);
@@ -3243,8 +3392,8 @@ function duelFight(m) {
 }
 
 // winner = null で引き分け
-function duelFinish(winner, reason) {
-  const m = DUEL.match, D = CFG.duel;
+function duelFinish(m, winner, reason) {
+  const D = CFG.duel;
   if (!m || m.phase !== "fight") return;
   m.phase = "end";
   m.at = api.now() + D.resultMs;
@@ -3272,12 +3421,15 @@ function duelTimeUp(m) {
     return safe("duelHp", function () { return api.getHealth(id) / (100 + PL[id].b.passive.hp); }) || 0;
   });
   const diff = frac[0] - frac[1];
-  duelFinish(Math.abs(diff) < 0.01 ? null : m.ids[diff > 0 ? 0 : 1], "時間切れ・残りHP判定");
+  duelFinish(m, Math.abs(diff) < 0.01 ? null : m.ids[diff > 0 ? 0 : 1], "時間切れ・残りHP判定");
 }
 
 function duelTick() {
-  const m = DUEL.match, now = api.now();
-  if (!m) return duelMatchmake();
+  duelMatchmake();
+  for (const m of DUEL.matches.slice()) safe("duelStep", function () { duelStep(m, api.now()); });
+}
+
+function duelStep(m, now) {
   if (m.phase === "count") {
     const left = Math.ceil((m.at - now) / 1000);
     if (left <= 0) return duelFight(m);
@@ -3291,7 +3443,7 @@ function duelTick() {
   }
   if (now < m.at) return;
   if (m.phase === "fight") return duelTimeUp(m);
-  DUEL.match = null;
+  endMatch(m);
   for (const id of m.ids) if (PL[id] && PL[id].mode === "duel") safe("duelBack", function () { toLobby(id); });
 }
 
@@ -3309,34 +3461,34 @@ registerMode("duel", {
   },
   onLeave: function (id) {
     leaveQueue(id);
-    const m = DUEL.match;
-    if (!m || m.ids.indexOf(id) < 0) return;
+    const m = matchOf(id);
+    if (!m) return;
     const rival = rivalOf(id);
     if (m.phase === "count") {
-      DUEL.match = null;
+      endMatch(m);
       if (!PL[rival]) return;
       tell(rival, "相手が抜けたため、もう一度待機列に入ります。", COL.info);
       joinQueue(rival, m.count);
     } else {
-      duelFinish(rival, "相手の棄権");   // "end" のときは何もしない
+      duelFinish(m, rival, "相手の棄権");   // "end" のときは何もしない
     }
   },
   onTick: duelTick,
   allowDamage: function (a, v) { return inFight(a) && inFight(v); },
   onDeath: function (id) {
     if (!inFight(id)) return;
-    const winner = rivalOf(id);
+    const m = matchOf(id), winner = rivalOf(id);
     PL[id].d.deaths++;
     if (PL[winner]) {
       PL[winner].d.kills++;
       countKill(winner);
     }
-    duelFinish(winner, "撃破");
+    duelFinish(m, winner, "撃破");
   },
   onRevive: function (id) { toLobby(id); },
   hud: function (id) {
-    const m = DUEL.match, p = PL[id];
-    if (m && m.ids.indexOf(id) >= 0) {
+    const m = matchOf(id), p = PL[id];
+    if (m) {
       const foe = PL[rivalOf(id)];
       if (m.phase === "count") return [["まもなく試合開始", COL.gold]];
       if (m.phase === "end") return [["試合終了", COL.gold]];
@@ -3350,8 +3502,8 @@ registerMode("duel", {
 
 // ---------- ソロ稼ぎ ----------
 // p.solo = { wave, list: [出現待ち], at, phase: "rest" / "fight", coins, gems }
-function soloSpawnPos(from, minDist) {
-  const spots = CFG.areas.solo.mobSpawns.map(function (s) { return toWorld("solo", s); });
+function soloSpawnPos(room, from, minDist) {
+  const spots = CFG.areas[room].mobSpawns.map(function (s) { return toWorld(room, s); });
   const far = spots.filter(function (w) { return dist(w, from) >= minDist; });
   if (minDist < 6) return spots.sort(function (a, b) { return dist(a, from) - dist(b, from); })[0];   // 迷子の敵は近くへ
   return pick(far.length ? far : spots);
@@ -3393,7 +3545,7 @@ function soloKill(id, u) {
 
 function spawnFoe(id, f) {
   const S = CFG.solo, p = PL[id], w = p.solo.wave;
-  const pos = soloSpawnPos(p.b.pos, 7);
+  const pos = soloSpawnPos(p.room, p.b.pos, 7);
   const u = spawnUnit(f.type, pos, {
     kind: "foe", owner: id, name: f.name, boss: !!f.boss, takenMul: 1, speed: f.spd, slamAt: api.now() + 5000,
     hp: Math.round(f.hp * (1 + S.hpPerWave * (w - 1))), atk: f.atk * (1 + S.atkPerWave * (w - 1)),
@@ -3471,15 +3623,10 @@ registerMode("solo", {
     return opt || (getParty(id, 2).length === 2 || !getParty(id, 1).length ? 2 : 1);
   },
   onEnter: function (id, opt) {
-    const n = Object.keys(PL).filter(function (q) { return PL[q].solo; }).length;
-    if (n >= CFG.solo.maxPlayers) {
-      tell(id, "ソロ会場が満員です (" + n + "人)。少し待ってから入ってください。", COL.bad);
-      return toLobby(id);
-    }
-    placeAt(id, "solo", CFG.areas.solo.entry);
+    placeAt(id, PL[id].room, CFG.areas.solo.entry);
     startBattle(id, this.partySize(id, opt));
     PL[id].solo = { wave: 0, list: [], at: api.now() + CFG.solo.restMs, phase: "rest", coins: 0, gems: 0 };
-    tell(id, "敵モブを全滅させると次のWaveへ進みます。5Waveごとにボスが出現します。", COL.info);
+    tell(id, "ここはあなた専用の部屋です。敵モブを全滅させると次のWaveへ進みます。5Waveごとにボスが出現します。", COL.info);
   },
   onLeave: soloResult,
   onTick: function () {
@@ -3572,7 +3719,7 @@ function refreshPodium() {
     if (!e) return;
     const at = toWorld("lobby", local);
     const person = function (textures) {
-      return safe("ranker", function () { return makeMesh(group, "Person", { size: 1, pose: "standing", textures: textures }, at, e.n); }) || null;
+      return safe("ranker", function () { return makeMesh(group, "Person", { size: 1, pose: "standing", textures: textures }, at); }) || null;
     };
     const id = (e.c && Object.keys(e.c).length ? person(e.c) : null) || person({ head: ["general", "monster_hunter_lorenzo", "farmer"][i] });
     if (id) {
@@ -3614,6 +3761,9 @@ function setupPlayer(id, joined) {
     tell(id, "MOB PARTNER PVP へようこそ。棒の右クリックか !menu で育成メニュー、!help で操作一覧。", COL.gold);
   }
   if (admin && !getBuilt().lobby) tell(id, "ロビーが未建築です。!buildworld で全エリアを自動建築します。", COL.info);
+  else if (admin && Object.keys(CFG.areas).some(function (k) { return !getBuilt()[k]; })) {
+    tell(id, "未建築の部屋があります。!buildworld new で足りない部屋だけを建築します。", COL.info);
+  }
   p.area = safe("area", function () { return areaAt(api.getPosition(id)); }) || null;
   // コードを保存し直すと戦闘状態が消えるため、戦闘場に残っている人はロビーへ戻す
   if (!joined && p.area && p.area !== "lobby" && !BUILD && getBuilt().lobby) safe("recover", function () { toLobby(id); });
@@ -3648,12 +3798,12 @@ function secondTick() {
       const floorY = CFG.areas.lobby.origin[1];
       if (!p.area && getBuilt().lobby && (p.mode || !isAdmin(id)) && pos[1] < floorY - CFG.voidDepth) toLobby(id);
       // 飛行やワープで戦闘場の外に出たままなら帰還させる (相棒を置き去りにしない)
-      p.outSecs = p.b && !p.b.dead && p.area !== CFG.modes[p.mode].area ? p.outSecs + 1 : 0;
+      p.outSecs = p.b && !p.b.dead && p.area !== p.room ? p.outSecs + 1 : 0;
       if (p.outSecs >= 4) toLobby(id);
       if (p.menu) {
         const a = p.menu.anchor;
         if (Math.hypot(pos[0] - a[0], pos[1] - a[1], pos[2] - a[2]) > CFG.menu.closeDist) closeMenu(id);
-        else if (p.menu.ui) renderModel(id, p.menu, selectedMob(p));
+        else if (p.menu.ready) renderModel(id, p.menu, selectedMob(p));
       }
       safe("table", function () { syncTable(id); });
       updateHud(id);
@@ -3683,6 +3833,7 @@ tick = (ms) => {
   for (const t of due) safe("timer", t.fn);
   if (BUILD) safe("build", buildTick);
   safe("showTick", showTick);
+  for (const id in PL) if (PL[id].menu && PL[id].menu.jobs.length) runMenuJobs(id);
   for (const k in MODE_HANDLERS) {
     if (MODE_HANDLERS[k].onTick) safe("mode " + k, function () { MODE_HANDLERS[k].onTick(ms); });
   }
@@ -3741,7 +3892,7 @@ onBlockStandStart = (id, x, y, z) => {
 
 function mayHurt(attacker, victim) {
   const h = playerMode(attacker);
-  return !!(h && h.allowDamage && attacker !== victim && PL[victim] && PL[victim].mode === PL[attacker].mode &&
+  return !!(h && h.allowDamage && attacker !== victim && PL[victim] && PL[victim].mode === PL[attacker].mode && PL[victim].room === PL[attacker].room &&
     safe("allowDamage", function () { return h.allowDamage(attacker, victim); }));
 }
 

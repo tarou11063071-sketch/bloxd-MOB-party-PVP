@@ -43,7 +43,8 @@ function makeWorld() {
   const E = (id) => { const e = w.players[id] || w.mesh[id] || w.mobs[id]; assert(e, "no such entity " + id); return e; };
   const setting = (viewer, e, k, v) => {
     assert(SETTINGS.has(k), "unknown entity setting " + k);
-    if (k === "nameTagInfo" && v) { textOk(v.content); textOk(v.subtitle || []); }
+    if (k === "nameTagInfo" && v && w.rejectTag && v.content[0].str === w.rejectTag) throw new Error("rejected");
+    if (k === "nameTagInfo" && v) { for (const c of v.content) if (c.style) assert(!("fontWeight" in c.style), "名札の太さ指定は使わない"); textOk(v.content); textOk(v.subtitle || []); }
     if (k === "multilineTextBox" && v) textOk(v.content);
     if (k === "interactionPrompt" && v) textOk(v);
     if (k === "lobbyLeaderboardValues") for (const c in v) assert(P(e).opts.lobbyLeaderboardInfo[c], "column " + c);
@@ -90,7 +91,7 @@ function makeWorld() {
     forceRespawn: (id, pos) => { const p = P(id); p.hp = maxHp(id); p.pos = pos.slice(); },
     getMobIds: () => Object.keys(w.mobs),
     attemptSpawnMob: (type, x, y, z, o) => {
-      assert(MOBS.has(type), "mob " + type); textOk(o.name); assert([x, y, z].every(Number.isFinite));
+      assert(MOBS.has(type), "mob " + type); if (o.name !== undefined) textOk(o.name); assert([x, y, z].every(Number.isFinite));
       if (Object.keys(w.mobs).length >= w.mobCap || cb("onWorldAttemptSpawnMob", type, x, y, z) === "preventSpawn") return null;
       const id = "m" + w.nextId++; w.mobs[id] = { type, pos: [x, y, z], hp: 50, set: {}, per: {}, all: {}, ai: null }; w.maxMobs = Math.max(w.maxMobs || 0, Object.keys(w.mobs).length); return id;
     },
@@ -111,7 +112,7 @@ function makeWorld() {
     sendFlyingMiddleMessage: (id, t, d) => { P(id); textOk(t); assert(Number.isFinite(d)); },
     getPlayerCosmetic: (id, k) => { P(id); return k === "head" ? "head_1_2" : k === "body" ? "body_0_0" : k === "hat" ? "hat_none" : null; },
     ownerDbId: "db_owner",
-    now: () => w.now, log: (...a) => w.logs.push(a.join(" ")), isNearInterrupt: () => false,
+    now: () => w.now, log: (...a) => w.logs.push(a.join(" ")), isNearInterrupt: () => !!w.nearInterrupt && w.nearInterrupt(),
     getPlayerIds: () => Object.keys(w.players), playerIsInGame: (id) => !!w.players[id],
     getEntityName: (id) => P(id).name, getPlayerDbId: (id) => "db_" + P(id).name,
     getPosition: (id) => E(id).pos.slice(), setPosition: (id, x, y, z) => { [x, y, z].forEach((n) => assert(Number.isFinite(n))); E(id).pos = [x, y, z]; },
@@ -170,8 +171,8 @@ function makeWorld() {
     const ctx = { api: w.api, console, Math };
     w.g = vm.createContext(ctx);
     w.g.seededRandom = seededRandom; vm.runInContext("Math.random = seededRandom; delete globalThis.seededRandom;", w.g);
-    vm.runInContext(src + "\n;globalThis.T={CFG,PL,MESH,MODELS,LABELS,CFG_M:CFG.menu,FIX,MODE_HANDLERS,PLANS,COMMANDS,UNITS,DUEL,CFG_B:CFG.battle,planner,getMobStats,getParty,registerMode,grantMob,rollRarity,rollMob,currentEvent,newData,packData,unpackData,findMob,doGacha,openMenu,renderMenu,mobPower,countKill,pressMenu,givePlayerGear,toWorld,areaAt,PAGES,levelCost,addCoins,limitBreak,savePlayer,toLobby,useSkill,updateRank,getRank,skillDamage,soloWaveList,xpNeed,giveMobXp,hostilesOf,SKILL_FX};", ctx);
-    w.T = ctx.T; return w;
+    vm.runInContext(src + "\n;globalThis.T={CFG,PL,MESH,MODELS,LABELS,ROOMS,roomPlayers,CFG_M:CFG.menu,FIX,MODE_HANDLERS,PLANS,COMMANDS,UNITS,DUEL,CFG_B:CFG.battle,planner,getMobStats,getParty,registerMode,grantMob,rollRarity,rollMob,currentEvent,newData,packData,unpackData,findMob,doGacha,openMenu,renderMenu,mobPower,countKill,pressMenu,givePlayerGear,toWorld,areaAt,PAGES,levelCost,addCoins,limitBreak,savePlayer,toLobby,useSkill,updateRank,getRank,skillDamage,soloWaveList,xpNeed,giveMobXp,hostilesOf,SKILL_FX};", ctx);
+    w.T = ctx.T; w.T.CFG.menu.jobsPerTick = w.menuJobs || 999; return w;
   };
   // 本家AIの代わり: 指示された相手へ歩き、近ければ「本家の攻撃」も試みる (二重ダメージ防止の確認用)
   w.stepWorld = () => {
@@ -214,7 +215,7 @@ const tests = {
   "建築: 全エリアが完成し、出現地点が空いていて床がある": () => {
     const w = makeWorld().load(), id = w.join("owner"), C = w.T.CFG;
     assert.strictEqual(w.say(id, "!buildworld"), false);
-    let n = 0; while (!w.lobbyDb[C.save.builtKey] && n++ < 3000) w.tick(1);
+    let n = 0; while (!w.lobbyDb[C.save.builtKey] && n++ < 9000) w.tick(1);
     w.noErrors();
     assert.deepStrictEqual(Object.keys(JSON.parse(w.lobbyDb[C.save.builtKey])).sort(), Object.keys(C.areas).sort());
     assert(w.maxSetPerTick >= 8 && w.maxSetPerTick <= 15, "ops/tick " + w.maxSetPerTick);
@@ -229,12 +230,13 @@ const tests = {
       }
       assert.strictEqual(w.T.areaAt(p), area);
     };
-    const A = C.areas;
+    const A = C.areas, C_R = (k) => w.T.ROOMS[k]; assert.deepStrictEqual(["ffa1", "ffa2", "duel", "solo"].map((k) => C_R(k).length), [3, 3, 10, 5]);
+    for (const x in A) for (const y in A) if (x !== y) assert(Math.max(Math.abs(A[x].origin[0] - A[y].origin[0]), Math.abs(A[x].origin[2] - A[y].origin[2])) > A[x].half + A[y].half + 2 * C.areaMargin, "部屋が近すぎる " + x + "," + y);
     stand("lobby", A.lobby.spawn); stand("lobby", A.lobby.npcGear.pos); stand("lobby", A.lobby.npcEnchant.pos);
     A.lobby.podium.forEach((p) => stand("lobby", p));
-    for (const k of ["ffa1", "ffa2"]) { A[k].spawns.forEach((s) => stand(k, s)); stand(k, A[k].entry); }
-    A.duel.wait.concat([A.duel.entry, A.duel.red, A.duel.blue]).forEach((s) => stand("duel", s));
-    A.solo.mobSpawns.concat([A.solo.entry]).forEach((s) => stand("solo", s));
+    for (const k of C_R("ffa1").concat(C_R("ffa2"))) { A[k].spawns.forEach((s) => stand(k, s)); stand(k, A[k].entry); }
+    A.duel.wait.concat([A.duel.entry]).forEach((s) => stand("duel", s)); for (const k of C_R("duel")) { stand(k, A.duel.red); stand(k, A.duel.blue); }
+    for (const k of C_R("solo")) A.solo.mobSpawns.concat([A.solo.entry]).forEach((s) => stand(k, s));
     // 外周: 床から2段はどこも通り抜けられない
     for (const k in A) { const o = A[k].origin, h = A[k].half; for (let i = -h; i < h; i++) for (const y of [1, 2, A[k].top]) for (const [x, z] of [[i, -h], [i, h - 1], [-h, i], [h - 1, i]]) assert.notStrictEqual(w.block(o[0] + x, o[1] + y, o[2] + z), "Air", k + " wall hole " + [x, y, z]); }
     // 到達確認: 各出現地点から1段ジャンプで歩いて互いに届く
@@ -281,11 +283,12 @@ const tests = {
     w.say(o, "!buildworld nowhere"); w.tick(2); assert.strictEqual(w.calls.setBlockRect, undefined);
     w.say(o, "!buildworld duel"); w.say(o, "!buildworld"); assert(/建築中/.test(w.chat.at(-1)[1])); w.tick(5);
     w.leave(o); w.tick(700); assert(!w.lobbyDb.mpp_built_v1 || !JSON.parse(w.lobbyDb.mpp_built_v1).duel, "建築者退出時は未完了のまま");
-    const o2 = w.join("owner"); w.say(o2, "!buildworld duel"); w.tick(300); assert.strictEqual(JSON.parse(w.lobbyDb.mpp_built_v1).duel, 1); w.noErrors();
+    const o2 = w.join("owner"); w.say(o2, "!buildworld duel"); w.tick(900); const bl = () => Object.keys(JSON.parse(w.lobbyDb.mpp_built_v1)); assert.strictEqual(bl().length, 10); assert(bl().includes("duel-10"));
+    w.say(o2, "!buildworld solo-2"); w.tick(300); assert.strictEqual(bl().length, 11); const mark = w.T.toWorld("duel-2", [0, 1, 0]); w.blocks.set(mark.join(), "Dirt"); w.say(o2, "!buildworld new"); w.tick(4000); assert.strictEqual(bl().length, Object.keys(w.T.CFG.areas).length); assert.strictEqual(w.block(...mark), "Dirt", "建築済みの部屋は触らない"); w.say(o2, "!buildworld new"); assert(/ありません/.test(w.chat.at(-1)[1])); w.noErrors();
   },
 
   "建築: setBlockRect の上限を超えない。上限が下がっても割って完成する": () => {
-    const build = (max) => { const w = makeWorld().load(); w.rectMax = max; const o = w.join("owner"); w.say(o, "!buildworld"); let n = 0; while (!w.lobbyDb.mpp_built_v1 && n < 20000) { w.tick(1); n++; } assert.strictEqual(Object.keys(JSON.parse(w.lobbyDb.mpp_built_v1)).length, 5); w.noErrors(); return [w, n]; };
+    const build = (max) => { const w = makeWorld().load(); w.rectMax = max; const o = w.join("owner"); w.say(o, "!buildworld"); let n = 0; while (!w.lobbyDb.mpp_built_v1 && n < 60000) { w.tick(1); n++; } assert.strictEqual(Object.keys(JSON.parse(w.lobbyDb.mpp_built_v1)).length, 22); w.noErrors(); return [w, n]; };
     const [a, n] = build(360), [b, m] = build(100); assert(!a.overs, "上限超過"); assert(b.overs > 0); console.log("    全エリア " + (n / 20).toFixed(1) + "秒, 上限100のとき " + (m / 20).toFixed(1) + "秒");
     assert.strictEqual(a.blocks.size, b.blocks.size); for (const [k, v] of a.blocks) assert.strictEqual(b.blocks.get(k), v);
   },
@@ -402,7 +405,7 @@ const tests = {
     btn(1); assert.strictEqual(P.d.party1, P.sel); btn(2); assert.strictEqual(P.d.party2.length, 2); assert(P.d.party2.includes(P.sel)); btn(2); assert(!P.d.party2.includes(P.sel)); btn(1); assert.strictEqual(P.d.party1, null);
     // 全ページで配置と文字の大きさを確認
     for (const g of Object.keys(T.PAGES)) for (const lv of [1, 100]) { m().lv = lv; P.menu.page = g; P.menu.scroll = 0; T.renderMenu(a); lay(g); }
-    for (const page of Object.keys(T.PAGES)) { P.menu.page = page; T.renderMenu(a); for (let n = 1; n <= 9; n++) { if (page === "sortie") break; btn(n); P.menu.page = page; } assert(T.PAGES[page](P, m()).items.length <= 9); }
+    for (const page of Object.keys(T.PAGES)) { P.menu.page = page; T.renderMenu(a); for (let n = 1; n <= 9; n++) { if (/^(sortie|room)/.test(page)) break; btn(n); P.menu.page = page; } assert(T.PAGES[page](P, m()).items.length <= 9); }
     w.click(a); assert(P.menu, "パネルを向いて本を使っても閉じない"); w.players[a].dir = [0, 0, 1]; w.click(a); assert(!P.menu); assert.strictEqual(mine().length, 0);
     w.say(a, "!menu"); w.players[a].pos = [0, 90, 0]; w.tick(20); assert(!P.menu, "離れると閉じる"); assert.strictEqual(mine().length, 0);
     w.say(a, "!menu"); w.leave(a); assert.strictEqual(Object.keys(T.MESH).length, 0); assert.strictEqual(Object.keys(w.mesh).length, 0);
@@ -417,7 +420,7 @@ const tests = {
     for (const k in T.CFG.mobs) {
       P.sel = P.d.mobs.find((m) => m.typeId === k).uid; T.renderMenu(a); assert.strictEqual(ids().length, 1); const m = w.mobs[ids()[0]], o = P.menu.anchor;
       assert.strictEqual(m.type, T.CFG.mobs[k].type); assert.strictEqual(m.scale, T.CFG.mobs[k].view); assert.deepStrictEqual({ ...m.ai }, { st: "watching", t: a });
-      assert.strictEqual(m.per[a].canSee, true); for (const q of [b, c]) assert.strictEqual((m.per[q] && "canSee" in m.per[q] ? m.per[q] : m.all).canSee, false);
+      assert.strictEqual(m.per[a].canSee, true); for (const q of [b, c]) assert.strictEqual((m.per[q] && "canSee" in m.per[q] ? m.per[q] : m.all).canSee, false); for (const q of [b, c]) assert.strictEqual(m.per[q].opacity, 0); assert.strictEqual(m.per[a].opacity, 1);
       const dist = Math.hypot(m.pos[0] - o[0], m.pos[2] - o[2]); assert(dist > 2 && dist < 3, "距離 " + dist); assert(Math.abs(m.pos[1] - o[1]) < 0.3, "床の上"); assert((m.pos[0] - o[0]) * P.menu.f[0] + (m.pos[2] - o[2]) * P.menu.f[1] < T.CFG_M.dist - 0.5, "板の手前");
     }
     let e = ids()[0]; T.renderMenu(a); w.tick(40); assert.deepStrictEqual(ids(), [e], "選び直さなければ出し直さない"); assert.strictEqual(w.damage(b, e, 5), false); assert.strictEqual(w.damage(e, a, 5), false);
@@ -442,8 +445,39 @@ const tests = {
     const old = JSON.parse(w.db.a.mpp_data_v1); old.mobs = old.mobs.map((m) => m.slice(0, 10)); assert.strictEqual(T.unpackData(JSON.stringify(old)).mobs[2].kills, 0, "記録のない以前のデータ"); w.noErrors();
   },
 
+  "メニュー: 処理時間が足りなくても、途中で失敗しても、最後まで描く": () => {
+    const ok = (w, a) => { const U = w.T.PL[a].menu.ui; return w.T.PL[a].menu.jobs.length === 0 && U.buttons.length === 10 && U.buttons.every((e, i) => { const see = w.mesh[e].per[a]; return !see.canSee || (w.mesh[U.labels[i]].per[a].nameTagInfo && w.mesh[e].opts.blockName !== undefined && see.interactable !== undefined); }) && w.mesh[U.buttons[9]].opts.blockName === "Red Concrete" && w.mesh[U.lines.title].per[a].nameTagInfo; };
+    const w = arena(["a"]), [a] = w.ids, T = w.T; T.CFG.menu.jobsPerTick = 12; w.say(a, "!menu"); assert(!T.PL[a].menu.ready); w.tick(12); assert(ok(w, a), "分割して完成"); w.say(a, "1"); w.tick(4); assert.strictEqual(T.PL[a].menu.page, "grow"); assert(ok(w, a)); w.say(a, "!close");
+    let n = 0; w.nearInterrupt = () => true; w.say(a, "!menu"); w.tick(150); assert(ok(w, a), "毎回途中で時間切れ"); w.say(a, "!close"); assert(!Object.values(T.MESH).some((g) => /^menu/.test(g))); w.nearInterrupt = null;
+    // 作成中に閉じる / 抜ける
+    w.say(a, "!menu"); w.say(a, "!close"); w.tick(5); assert(!Object.values(T.MESH).some((g) => /^menu/.test(g))); w.noErrors();
+    // 文字1つの設定が拒否されても、ボタンは並ぶ
+    w.rejectTag = "メニュー"; w.say(a, "!menu"); w.tick(14); w.rejectTag = null; assert.strictEqual(w.mesh[T.PL[a].menu.ui.buttons[9]].opts.blockName, "Red Concrete"); assert(w.chat.some((x) => /不具合の記録/.test(x[1])) || w.logs.length === 1);
+  },
+
+  "部屋: 乱闘は選べて定員があり、ソロ稼ぎは専用、部屋が違えば攻撃できない": () => {
+    const names = []; for (let i = 0; i < 12; i++) names.push("r" + i); const w = arena(names), I = w.ids, T = w.T, room = (id) => T.PL[id].room; w.native = false;
+    for (const id of I.slice(0, 8)) w.say(id, "!play 1"); assert(I.slice(0, 8).every((id) => room(id) === "ffa1"), "人がいる部屋へ集まる"); w.say(I[8], "!play 1"); assert.strictEqual(room(I[8]), "ffa1-2", "満員なら次の部屋");
+    w.say(I[9], "!play 1 1"); assert.strictEqual(T.PL[I[9]].mode, null, "満員の部屋は選べない"); w.say(I[9], "!play 1 9"); assert.strictEqual(T.PL[I[9]].mode, null); w.say(I[9], "!play 1 3"); assert.strictEqual(room(I[9]), "ffa1-3"); assert.strictEqual(T.areaAt(w.players[I[9]].pos), "ffa1-3"); assert(/ルーム3/.test(w.hud(I[9])));
+    w.tick(70); assert.strictEqual(w.damage(I[8], I[9], 5), false); assert.strictEqual(w.damage(I[8], I[0], 5), false); assert.strictEqual(w.damage(I[1], I[0], 5), true); w.damage(I[8], I[9], 1);
+    w.players[I[9]].hp = 0; w.players[I[9]].diedAt = w.now; w.tick(80); assert.strictEqual(T.areaAt(w.players[I[9]].pos), "ffa1-3", "同じ部屋で復活"); assert.strictEqual(T.PL[I[9]].mode, "ffa1");
+    // メニューから部屋を選ぶ
+    w.say(I[10], "!menu"); w.say(I[10], "5"); w.say(I[10], "1"); assert.strictEqual(T.PL[I[10]].menu.page, "roomffa1"); assert(T.PAGES.roomffa1().items[1].label.includes("8人")); w.say(I[10], "4"); assert.strictEqual(room(I[10]), "ffa1-3");
+    for (const id of I) w.say(id, "!lobby"); for (const id of I.slice(0, 6)) w.say(id, "!solo 1"); assert.deepStrictEqual(I.slice(0, 5).map(room), [...T.ROOMS.solo]); assert.strictEqual(T.PL[I[5]].mode, null, "5部屋で満員");
+    w.tick(160); for (const id of I.slice(0, 5)) { assert(w.foes(id).length > 0); for (const u of w.foes(id)) assert.strictEqual(T.areaAt(w.mobs[u.id].pos), room(id), "敵は自分の部屋にだけ出る"); }
+    w.say(I[2], "!lobby"); w.say(I[5], "!solo 1"); assert.strictEqual(room(I[5]), "solo-3", "空いた部屋に入る"); for (const id of I) w.say(id, "!lobby"); w.consistent(); w.noErrors();
+  },
+
+  "1vs1: 10試合を同時に進め、あふれた組は空くまで待つ": () => {
+    const names = []; for (let i = 0; i < 22; i++) names.push("v" + i); const w = arena(names), I = w.ids, T = w.T, D = T.DUEL; w.native = false; T.CFG.battle.attackMs = 1e9;
+    for (const id of I) w.say(id, "!duel 1"); w.tick(70); assert.strictEqual(D.matches.length, 10); assert.strictEqual(new Set(D.matches.map((m) => m.room)).size, 10); assert.strictEqual(D.queues[1].length, 2);
+    for (const m of D.matches) for (const id of m.ids) { assert.strictEqual(T.areaAt(w.players[id].pos), m.room); assert.strictEqual(T.PL[id].room, m.room); } w.tick(100); assert(D.matches.every((m) => m.phase === "fight"), "場外扱いにならない");
+    const [m1, m2] = D.matches; assert.strictEqual(w.damage(m1.ids[0], m2.ids[0], 5), false, "別の試合には干渉しない"); w.damage(m2.ids[0], m2.ids[1], 9999); assert.strictEqual(m2.phase, "end"); assert.strictEqual(m1.phase, "fight"); assert.strictEqual(w.d(m2.ids[0]).wins, 1); assert.strictEqual(w.d(m1.ids[0]).wins, 0);
+    w.tick(150); assert.strictEqual(D.matches.length, 10); assert.strictEqual(D.queues[1].length, 0); assert.strictEqual(D.matches.at(-1).room, m2.room, "空いた部屋を使う"); for (const id of I) w.say(id, "!lobby"); w.tick(80); assert.strictEqual(D.matches.length, 0); w.consistent(); w.noErrors();
+  },
+
   "メニュー: 開いている間は本人だけ看板の文字を消し、閉じると戻す": () => {
-    const w = arena(["a", "b"]), [a, b] = w.ids, T = w.T, tag = (id, e) => w.mesh[e].per[id].nameTagInfo.content[0].str, L = Object.keys(T.LABELS); assert(L.length > 8);
+    const w = arena(["a", "b"]), [a, b] = w.ids, T = w.T, tag = (id, e) => { const t = w.mesh[e].per[id].nameTagInfo; return t ? t.content[0].str : " "; }, L = Object.keys(T.LABELS); assert(L.length > 8);
     const before = L.map((e) => tag(a, e)); w.say(a, "!menu"); for (const e of L) { assert.strictEqual(tag(a, e), " "); assert.notStrictEqual(tag(b, e), " "); }
     w.d(b).kills = 5; T.updateRank(b); for (const e in T.LABELS) assert.strictEqual(tag(a, e), " ", "開いている間に更新された看板"); w.say(a, "!close"); for (const e in T.LABELS) assert.notStrictEqual(tag(a, e), " "); assert.strictEqual(tag(a, L[0]), before[0]); w.noErrors();
   },
@@ -486,7 +520,7 @@ function seededRandom() { return (rndState = (rndState * 16807) % 2147483647) / 
 // 全エリア建築済みの戦闘用ワールド。床だけ置いた簡易地形を使う
 function arena(names, mobs, mixed) {
   const w = makeWorld(); w.alwaysLoaded = true; w.load();
-  w.lobbyDb.mpp_built_v1 = JSON.stringify({ lobby: 1, ffa1: 1, ffa2: 1, duel: 1, solo: 1 });
+  w.lobbyDb.mpp_built_v1 = JSON.stringify(Object.fromEntries(Object.keys(w.T.CFG.areas).map((k) => [k, 1])));
   const A = w.T.CFG.areas;
   for (const k in A) for (let x = -A[k].half; x < A[k].half; x++) for (let z = -A[k].half; z < A[k].half; z++) w.blocks.set([A[k].origin[0] + x, 80, A[k].origin[2] + z].join(), "Grass Block");
   w.blocks.set("0,80,0", "Block of Moonstone");
@@ -586,22 +620,22 @@ Object.assign(tests, {
   "1vs1: 待機列、秒読み、勝敗、最低レート、棄権、時間切れ、連戦": () => {
     const w = arena(["a", "b", "c", "d"]), [a, b, c, d] = w.ids, T = w.T, D = T.DUEL; w.native = false; T.CFG.battle.attackMs = 1e9;
     w.say(a, "!play duel"); assert.strictEqual(T.areaAt(w.players[a].pos), "duel"); assert(!w.b(a)); assert(/選んでください/.test(w.hud(a)));
-    w.click(a, Object.keys(T.FIX.duel)[0]); assert.strictEqual(T.PL[a].queue, 1); w.say(b, "!duel 2"); w.tick(20); assert(!D.match, "形式が違えば組まない"); w.say(b, "!duel 1"); w.tick(2); assert.strictEqual(D.match.phase, "count");
-    assert.strictEqual(w.damage(a, b, 5), false); w.tick(65); assert.strictEqual(D.match.phase, "fight"); assert.deepStrictEqual(w.bigTexts.filter((t) => t[0] === a && /^\d$|FIGHT/.test(t[1])).map((t) => t[1]), ["3", "2", "1", "FIGHT!"]);
+    w.click(a, Object.keys(T.FIX.duel)[0]); assert.strictEqual(T.PL[a].queue, 1); w.say(b, "!duel 2"); w.tick(20); assert(!D.matches.length, "形式が違えば組まない"); w.say(b, "!duel 1"); w.tick(2); assert.strictEqual(D.matches[0].phase, "count");
+    assert.strictEqual(w.damage(a, b, 5), false); w.tick(65); assert.strictEqual(D.matches[0].phase, "fight"); assert.deepStrictEqual(w.bigTexts.filter((t) => t[0] === a && /^\d$|FIGHT/.test(t[1])).map((t) => t[1]), ["3", "2", "1", "FIGHT!"]);
     assert(w.players[a].pos[0] * w.players[b].pos[0] < 0, "左右の角"); w.tick(12); assert.strictEqual(w.allies(a).length, 1); assert(/残り 1[12]\d秒/.test(w.hud(a)));
     // 待っている組は次の試合になる
-    w.say(c, "!duel 2"); w.say(d, "!duel 2"); w.tick(5); assert(!D.match.ids.includes(c));
+    w.say(c, "!duel 2"); w.say(d, "!duel 2"); w.tick(5); assert.strictEqual(D.matches.length, 2, "別の部屋で同時に始まる"); assert.strictEqual(D.matches[1].room, "duel-2");
     const ca = w.d(a).coins, cb = w.d(b).coins, ga = w.d(a).gems; w.damage(a, b, 9999); assert.deepStrictEqual([w.d(a).rating, w.d(b).rating, w.d(a).wins, w.d(a).coins - ca, w.d(b).coins - cb, w.d(a).gems - ga], [1025, 985, 1, 80, 15, 25]);
     w.tick(75); assert.strictEqual(T.areaAt(w.players[a].pos), "lobby"); assert.strictEqual(T.areaAt(w.players[b].pos), "lobby"); assert.strictEqual(T.PL[b].mode, null); assert.strictEqual(w.allies(a).length + w.allies(b).length, 0);
-    w.tick(80); assert.deepStrictEqual([...D.match.ids], [c, d]); assert.strictEqual(D.match.count, 2); assert.strictEqual(w.allies(c).length, 2);
+    assert.deepStrictEqual([...D.matches[0].ids], [c, d]); assert.strictEqual(D.matches[0].count, 2); assert.strictEqual(w.allies(c).length, 2);
     // 帰還アイテムは2回押しで棄権
-    w.d(d).rating = 805; w.press(d, 8); assert.strictEqual(T.PL[d].mode, "duel"); w.press(d, 8); assert.strictEqual(T.PL[d].mode, null); assert.strictEqual(w.d(d).rating, 800); assert.strictEqual(w.d(c).rating, 1025); w.tick(80); assert(!D.match); assert.strictEqual(T.PL[c].mode, null);
+    w.d(d).rating = 805; w.press(d, 8); assert.strictEqual(T.PL[d].mode, "duel"); w.press(d, 8); assert.strictEqual(T.PL[d].mode, null); assert.strictEqual(w.d(d).rating, 800); assert.strictEqual(w.d(c).rating, 1025); w.tick(80); assert(!D.matches.length); assert.strictEqual(T.PL[c].mode, null);
     // 退出も敗北として保存される
     w.say(a, "!duel 1"); w.say(b, "!duel 1"); w.tick(70); w.leave(b); assert.strictEqual(JSON.parse(w.db.b.mpp_data_v1).rating, 970); assert.strictEqual(w.d(a).rating, 1050); w.tick(80);
     // 秒読み中に抜けたら相手は待機列に戻る
-    w.say(a, "!duel 1"); w.say(c, "!duel 1"); w.tick(10); w.say(c, "!lobby"); assert(!D.match); assert.strictEqual(T.PL[a].queue, 1); w.say(c, "!duel 1"); w.tick(75); assert.strictEqual(D.match.phase, "fight");
+    w.say(a, "!duel 1"); w.say(c, "!duel 1"); w.tick(10); w.say(c, "!lobby"); assert(!D.matches.length); assert.strictEqual(T.PL[a].queue, 1); w.say(c, "!duel 1"); w.tick(75); assert.strictEqual(D.matches[0].phase, "fight");
     // 時間切れは残りHP、同じなら引き分け
-    w.players[c].hp = 50; w.tick(2400); assert.strictEqual(w.d(a).rating, 1075); assert.strictEqual(w.d(c).rating, 1010); w.tick(80); w.say(a, "!duel 1"); w.say(c, "!duel 1"); w.tick(2480); assert.strictEqual(w.d(a).rating, 1075); w.tick(80); assert(!D.match); w.consistent(); w.noErrors();
+    w.players[c].hp = 50; w.tick(2400); assert.strictEqual(w.d(a).rating, 1075); assert.strictEqual(w.d(c).rating, 1010); w.tick(80); w.say(a, "!duel 1"); w.say(c, "!duel 1"); w.tick(2480); assert.strictEqual(w.d(a).rating, 1075); w.tick(80); assert(!D.matches.length); w.consistent(); w.noErrors();
   },
 
   "ソロ: ウェーブ進行、報酬、ボス、PvP無効、死亡で終了": () => {
@@ -654,7 +688,7 @@ Object.assign(tests, {
 if (process.env.DUMP) {
   const w = arena(["a"]), [a] = w.ids, T = w.T, out = {}; for (const k in T.CFG.mobs) T.grantMob(a, k); w.say(a, "!menu");
   for (const page of Object.keys(T.PAGES)) { T.PL[a].menu.page = "home"; T.PL[a].menu.page = page; T.pressMenu(a, 99); T.renderMenu(a); out[page] = Object.keys(T.MESH).filter((e) => T.MESH[e] === "menu:" + a).map((e) => ({ type: w.mesh[e].type, opts: w.mesh[e].opts, pos: w.mesh[e].pos, see: { ...w.mesh[e].per[a] } })).map((x) => JSON.parse(JSON.stringify(x))); }
-  out.mob = Object.values(w.mobs)[0].pos; out.eye = w.players[a].pos; out.f = T.PL[a].menu.f;
+  if (w.logs.length) console.log(w.logs); out.mob = Object.values(w.mobs)[0].pos; out.eye = w.players[a].pos; out.f = T.PL[a].menu.f;
   out.machine = Object.keys(T.MESH).filter((e) => T.MESH[e] === "fixture" && Math.abs(w.mesh[e].pos[0]) < 7 && Math.abs(w.mesh[e].pos[2]) < 3).map((e) => ({ type: w.mesh[e].type, opts: w.mesh[e].opts, pos: w.mesh[e].pos }));
   require("fs").writeFileSync(process.env.DUMP, JSON.stringify(out));
 }

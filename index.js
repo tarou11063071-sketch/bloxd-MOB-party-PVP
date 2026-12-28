@@ -59,7 +59,7 @@ const CFG = {
   areaMargin: 9,      // 現在地判定で外側に広げる幅
   voidDepth: 12,      // 床からこれだけ落ちたらロビーへ戻す
 
-  build: { opsPerTick: 10, maxRect: [16, 8, 16], viewHeight: 15, stallTicks: 600 },
+  build: { opsPerTick: 10, maxRect: [16, 8, 16], maxBlocks: 256, viewHeight: 15, stallTicks: 600 },
 
   modes: {
     ffa1: { name: "自由乱闘 (1体モード)", area: "ffa1", party: 1 },
@@ -1109,13 +1109,16 @@ function planner(areaKey) {
       const key = lo.join() + "|" + hi.join() + "|" + block;
       if (seen[key]) return;          // 左右対称の処理で重なった同一指定は省く
       seen[key] = true;
-      for (let y = lo[1]; y <= hi[1]; y += M[1]) {
+      // setBlockRect は1回に置ける数に上限がある (実機で360) ので、高さを減らして収める
+      const flat = Math.min(M[0], hi[0] - lo[0] + 1) * Math.min(M[2], hi[2] - lo[2] + 1);
+      const stepY = clamp(Math.floor(CFG.build.maxBlocks / flat), 1, M[1]);
+      for (let y = lo[1]; y <= hi[1]; y += stepY) {
         for (let x = lo[0]; x <= hi[0]; x += M[0]) {
           for (let z = lo[2]; z <= hi[2]; z += M[2]) {
             ops.push({
               area: areaKey, block: block,
               a: [o[0] + x, o[1] + y, o[2] + z],
-              b: [o[0] + Math.min(x + M[0] - 1, hi[0]), o[1] + Math.min(y + M[1] - 1, hi[1]), o[2] + Math.min(z + M[2] - 1, hi[2])],
+              b: [o[0] + Math.min(x + M[0] - 1, hi[0]), o[1] + Math.min(y + stepY - 1, hi[1]), o[2] + Math.min(z + M[2] - 1, hi[2])],
             });
           }
         }
@@ -1322,6 +1325,17 @@ function startBuild(id, only) {
   tell(id, "建築を開始します (" + keys.length + "エリア / " + ops.length + "工程)。自動で各エリアの上空へ移動します。", COL.info);
 }
 
+// 工程を一番長い辺で半分に割る。1ブロックなら null
+function splitOp(op) {
+  const len = [0, 1, 2].map(function (i) { return op.b[i] - op.a[i]; });
+  const k = len.indexOf(Math.max.apply(null, len));
+  if (len[k] < 1) return null;
+  const mid = op.a[k] + Math.floor(len[k] / 2), b1 = op.b.slice(), a2 = op.a.slice();
+  b1[k] = mid;
+  a2[k] = mid + 1;
+  return [{ area: op.area, block: op.block, a: op.a, b: b1 }, { area: op.area, block: op.block, a: a2, b: op.b }];
+}
+
 function buildTick() {
   const b = BUILD;
   if (!b) return;
@@ -1360,6 +1374,12 @@ function buildTick() {
       b.i++;
       b.retry = 0;
     } catch (e) {
+      const half = /is the max/.test(String(e)) && splitOp(op);
+      if (half) {                    // 上限が想定より小さいときは割って続ける
+        b.ops.splice(b.i, 1, half[0], half[1]);
+        b.retry = 0;
+        break;
+      }
       if (++b.retry >= 3) {
         b.failed[op.area] = true;
         api.log("[MPP] build " + op.area + " " + op.block + ": " + e);

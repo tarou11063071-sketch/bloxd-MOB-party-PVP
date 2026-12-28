@@ -147,6 +147,8 @@ function makeWorld() {
     getBlockSolidity: (x, y, z) => (w.blocks.get(key(x, y, z)) || "Air") !== "Air",
     isBlockInLoadedChunk: loaded,
     setBlockRect: (a, b, n) => {
+      const count = (b[0] - a[0] + 1) * (b[1] - a[1] + 1) * (b[2] - a[2] + 1), max = w.rectMax || 360;   // 実機で確認した上限
+      if (count > max) { w.overs = (w.overs || 0) + 1; throw new Error("ApiError: setBlockRect rect contains " + count + " blocks, but " + max + " is the max"); }
       blockOk(n); w.setThisTick++; w.maxSetPerTick = Math.max(w.maxSetPerTick, w.setThisTick);
       for (let x = a[0]; x <= b[0]; x++) for (let y = a[1]; y <= b[1]; y++) for (let z = a[2]; z <= b[2]; z++) {
         assert(loaded(x, y, z), "write to unloaded chunk"); w.blocks.set(key(x, y, z), n);
@@ -278,6 +280,12 @@ const tests = {
     w.say(o, "!buildworld duel"); w.say(o, "!buildworld"); assert(/建築中/.test(w.chat.at(-1)[1])); w.tick(5);
     w.leave(o); w.tick(700); assert(!w.lobbyDb.mpp_built_v1 || !JSON.parse(w.lobbyDb.mpp_built_v1).duel, "建築者退出時は未完了のまま");
     const o2 = w.join("owner"); w.say(o2, "!buildworld duel"); w.tick(300); assert.strictEqual(JSON.parse(w.lobbyDb.mpp_built_v1).duel, 1); w.noErrors();
+  },
+
+  "建築: setBlockRect の上限を超えない。上限が下がっても割って完成する": () => {
+    const build = (max) => { const w = makeWorld().load(); w.rectMax = max; const o = w.join("owner"); w.say(o, "!buildworld"); let n = 0; while (!w.lobbyDb.mpp_built_v1 && n < 20000) { w.tick(1); n++; } assert.strictEqual(Object.keys(JSON.parse(w.lobbyDb.mpp_built_v1)).length, 5); w.noErrors(); return [w, n]; };
+    const [a, n] = build(360), [b, m] = build(100); assert(!a.overs, "上限超過"); assert(b.overs > 0); console.log("    全エリア " + (n / 20).toFixed(1) + "秒, 上限100のとき " + (m / 20).toFixed(1) + "秒");
+    assert.strictEqual(a.blocks.size, b.blocks.size); for (const [k, v] of a.blocks) assert.strictEqual(b.blocks.get(k), v);
   },
 
   "ガチャ: 排出率と天井": () => {

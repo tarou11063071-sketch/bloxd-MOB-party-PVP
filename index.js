@@ -138,21 +138,21 @@ const CFG = {
   },
 
   // ---------- モブ (type は api.attemptSpawnMob に渡す実在名) ----------
-  // base は Lv1 / 星1 の性能。spd は移動速度倍率。look は3Dメニューの模型 (体, 頭, 差し色)
+  // base は Lv1 / 星1 の性能。spd は移動速度倍率。view は育成メニューに立つときの大きさの倍率
   mobs: {
-    pig: { name: "ブタ", type: "Pig", rarity: "common", base: { hp: 75, atk: 5, def: 5, spd: 1 }, shape: "beast", look: [[240, 160, 165], [245, 175, 180], [215, 120, 130]] },
-    sheep: { name: "ヒツジ", type: "Sheep", rarity: "common", base: { hp: 70, atk: 5, def: 8, spd: 1 }, shape: "beast", look: [[235, 235, 230], [215, 190, 170], [120, 100, 90]] },
-    cow: { name: "ウシ", type: "Cow", rarity: "common", base: { hp: 95, atk: 5, def: 8, spd: 0.95 }, shape: "beast", look: [[90, 62, 45], [105, 75, 55], [235, 230, 220]] },
-    wildcat: { name: "ヤマネコ", type: "Wildcat", rarity: "common", base: { hp: 70, atk: 7, def: 4, spd: 1.12 }, shape: "beast", look: [[200, 145, 80], [215, 160, 95], [90, 60, 40]] },
-    wolf: { name: "オオカミ", type: "Wolf", rarity: "rare", base: { hp: 95, atk: 8, def: 6, spd: 1.15 }, shape: "beast", look: [[140, 140, 145], [165, 165, 170], [70, 70, 75]] },
-    zombie: { name: "ドラウグゾンビ", type: "Draugr Zombie", rarity: "rare", base: { hp: 120, atk: 8, def: 8, spd: 0.95 }, shape: "human", look: [[70, 95, 75], [105, 140, 100], [120, 90, 60]] },
-    skeleton: { name: "ドラウグスケルトン", type: "Draugr Skeleton", rarity: "rare", base: { hp: 90, atk: 10, def: 4, spd: 1 }, shape: "human", look: [[205, 205, 195], [225, 225, 215], [110, 80, 55]] },
-    gorilla: { name: "ゴリラ", type: "Gorilla", rarity: "epic", base: { hp: 150, atk: 11, def: 10, spd: 1.05 }, shape: "golem", look: [[55, 55, 60], [75, 75, 80], [130, 125, 125]] },
-    bear: { name: "クマ", type: "Bear", rarity: "epic", base: { hp: 155, atk: 12, def: 10, spd: 1 }, shape: "beast", look: [[105, 70, 45], [120, 82, 55], [60, 40, 28]] },
-    frostzombie: { name: "フロストゾンビ", type: "Frost Zombie", rarity: "epic", base: { hp: 145, atk: 10, def: 13, spd: 0.98 }, shape: "human", look: [[95, 150, 190], [150, 205, 230], [225, 240, 250]] },
-    cavegolem: { name: "ケイブゴーレム", type: "Cave Golem", rarity: "legendary", base: { hp: 190, atk: 13, def: 18, spd: 0.95 }, shape: "golem", look: [[110, 115, 110], [130, 135, 130], [90, 150, 80]] },
-    magmagolem: { name: "マグマゴーレム", type: "Magma Golem", rarity: "legendary", base: { hp: 175, atk: 16, def: 14, spd: 0.97 }, shape: "golem", look: [[70, 45, 45], [95, 55, 50], [255, 120, 20]] },
-    frostgolem: { name: "フロストゴーレム", type: "Frost Golem", rarity: "mythic", base: { hp: 210, atk: 17, def: 20, spd: 1 }, shape: "golem", look: [[130, 195, 235], [190, 230, 250], [255, 255, 255]] },
+    pig: { name: "ブタ", type: "Pig", rarity: "common", base: { hp: 75, atk: 5, def: 5, spd: 1 }, view: 1.1 },
+    sheep: { name: "ヒツジ", type: "Sheep", rarity: "common", base: { hp: 70, atk: 5, def: 8, spd: 1 }, view: 1 },
+    cow: { name: "ウシ", type: "Cow", rarity: "common", base: { hp: 95, atk: 5, def: 8, spd: 0.95 }, view: 0.9 },
+    wildcat: { name: "ヤマネコ", type: "Wildcat", rarity: "common", base: { hp: 70, atk: 7, def: 4, spd: 1.12 }, view: 1.2 },
+    wolf: { name: "オオカミ", type: "Wolf", rarity: "rare", base: { hp: 95, atk: 8, def: 6, spd: 1.15 }, view: 1.1 },
+    zombie: { name: "ドラウグゾンビ", type: "Draugr Zombie", rarity: "rare", base: { hp: 120, atk: 8, def: 8, spd: 0.95 }, view: 0.75 },
+    skeleton: { name: "ドラウグスケルトン", type: "Draugr Skeleton", rarity: "rare", base: { hp: 90, atk: 10, def: 4, spd: 1 }, view: 0.75 },
+    gorilla: { name: "ゴリラ", type: "Gorilla", rarity: "epic", base: { hp: 150, atk: 11, def: 10, spd: 1.05 }, view: 0.7 },
+    bear: { name: "クマ", type: "Bear", rarity: "epic", base: { hp: 155, atk: 12, def: 10, spd: 1 }, view: 0.75 },
+    frostzombie: { name: "フロストゾンビ", type: "Frost Zombie", rarity: "epic", base: { hp: 145, atk: 10, def: 13, spd: 0.98 }, view: 0.75 },
+    cavegolem: { name: "ケイブゴーレム", type: "Cave Golem", rarity: "legendary", base: { hp: 190, atk: 13, def: 18, spd: 0.95 }, view: 0.5 },
+    magmagolem: { name: "マグマゴーレム", type: "Magma Golem", rarity: "legendary", base: { hp: 175, atk: 16, def: 14, spd: 0.97 }, view: 0.5 },
+    frostgolem: { name: "フロストゴーレム", type: "Frost Golem", rarity: "mythic", base: { hp: 210, atk: 17, def: 20, spd: 1 }, view: 0.5 },
   },
 
   // ---------- 育成 ----------
@@ -236,8 +236,9 @@ const CFG = {
 
   // ---------- 3Dメニュー ----------
   // メッシュ総数の上限は400。固定設置物とカプセルの分を残し、メニュー全体は meshBudget まで
+  // modelRight, modelNear: 本物のモブが立つ位置 (パネル中央からの右方向と手前方向)
   // tagUp: 名札の文字はメッシュの下端からこの高さに出る。charW: 文字1pxあたりの全角の幅。どちらも実機の画面から測った値
-  menu: { dist: 3.2, centerY: 1.65, width: 4.7, height: 2.9, meshBudget: 245, closeDist: 6, mobsPerPage: 7, tagUp: 0.55, charW: 0.0043 },
+  menu: { dist: 3.2, centerY: 1.65, width: 4.7, height: 2.9, meshBudget: 250, closeDist: 6, mobsPerPage: 7, tagUp: 0.55, charW: 0.0043, modelRight: -1.12, modelNear: 0.85 },
 };
 
 const STAT_KEYS = ["hp", "atk", "def", "spd"];
@@ -1954,6 +1955,7 @@ function closeMenu(id) {
     if (p.menu.ui) showLabels(id, true);
     p.menu = null;
   }
+  removeModel(id);
   removeGroup("menu:" + id);
 }
 
@@ -1965,15 +1967,15 @@ function panelPos(menu, r, u, near) {
 }
 function panelSize(menu, w, h, d) { return menu.f[0] !== 0 ? [d, h, w] : [w, h, d]; }
 
-// パネル内の配置 (中心からの 右, 上)。左がモブの情報、右が2列のボタン
+// パネル内の配置 (中心からの 右, 上)。左がモブの情報と本物のモブ、右が2列のボタン
 const MENU_LINES = {
   // 名前: [右, 上, 使える幅, 最大の文字サイズpx]
   title: [0.8, 1.25, 2.8, 34], note0: [0.8, 1.02, 2.9, 24], note1: [0.8, 0.86, 2.9, 24],
   name: [-1.52, 1.25, 1.5, 28], trait: [-1.52, 1.05, 1.5, 22], skill: [-1.52, 0.88, 1.5, 22],
-  hp: [-1.52, -0.56, 1.5, 24], atk: [-1.52, -0.77, 1.5, 24], def: [-1.52, -0.98, 1.5, 24], spd: [-1.52, -1.19, 1.5, 24],
+  hp: [-1.52, 0.66, 1.5, 24], atk: [-1.52, 0.46, 1.5, 24], def: [-1.52, 0.26, 1.5, 24], spd: [-1.52, 0.06, 1.5, 24],
 };
 const BTN = { w: 1.42, h: 0.34, left: 0.05, colGap: 1.5, top: 0.58, rowGap: 0.42 };
-const MENU_MESHES = 1 + 4 + 20 + Object.keys(MENU_LINES).length;
+const MENU_MESHES = 1 + 20 + Object.keys(MENU_LINES).length;
 
 // 失敗したら null (呼び出し側がグループごと削除する)
 function createMenuMeshes(id, menu) {
@@ -2002,9 +2004,8 @@ function createMenuMeshes(id, menu) {
     if (e !== null) api.setOtherEntitySetting(id, e, "opacity", 0);
     return e;
   };
-  const ui = { lines: {}, model: [], buttons: [], labels: [], blocks: [] };
+  const ui = { lines: {}, buttons: [], labels: [], blocks: [] };
   block("Black Concrete", 0, 0, 0, C.width, C.height, 0.06);                          // 背面
-  for (let i = 0; i < 4; i++) ui.model.push(add("Box", { width: 0.2, height: 0.2, depth: 0.2, diffuseColor: [128, 128, 128] }, 0, 0, 0.35));
   for (const k in MENU_LINES) ui.lines[k] = text(MENU_LINES[k][0], MENU_LINES[k][1]);
   for (let i = 0; i < 10; i++) {    // 0〜8 = 番号1〜9、9 = 番号0 (戻る)
     const r = BTN.left + Math.floor(i / 5) * BTN.colGap, u = BTN.top - (i % 5) * BTN.rowGap;
@@ -2015,24 +2016,65 @@ function createMenuMeshes(id, menu) {
   return ok ? ui : null;
 }
 
-// モブの簡易模型: 体 / 頭 / 差し色 / 足元 の4個
-const MODEL_SHAPES = {
-  // [右, 上, 手前, 幅, 高さ, 奥行]
-  beast: [[0, 0, 0, 0.62, 0.32, 0.3], [-0.38, 0.17, 0, 0.28, 0.28, 0.28], [-0.55, 0.12, 0, 0.1, 0.12, 0.14], [0, -0.24, 0, 0.5, 0.18, 0.22]],
-  human: [[0, 0, 0, 0.32, 0.4, 0.18], [0, 0.34, 0, 0.27, 0.27, 0.27], [0, 0.03, 0, 0.56, 0.13, 0.13], [0, -0.32, 0, 0.26, 0.26, 0.16]],
-  golem: [[0, 0.02, 0, 0.58, 0.46, 0.34], [0, 0.38, 0, 0.26, 0.24, 0.26], [0, 0, 0, 0.86, 0.2, 0.2], [0, -0.32, 0, 0.42, 0.22, 0.24]],
-};
+// メニューの前に立つ本物のモブ。本人にだけ見え、戦わず、本人の方を見続ける
+const MODELS = {};        // mobId -> 開いている playerId
 
+// 立つ位置の床の高さ。床がなければメニューを開いた足元の高さ
+function modelPos(menu) {
+  const pos = panelPos(menu, CFG.menu.modelRight, 0, CFG.menu.modelNear), y = Math.floor(menu.anchor[1] + 0.1);
+  for (let h = y; h > y - 4; h--) {
+    if (api.getBlockSolidity(Math.floor(pos[0]), h - 1, Math.floor(pos[2]))) return [pos[0], h, pos[2]];
+  }
+  return [pos[0], menu.anchor[1], pos[2]];
+}
+
+function removeModel(id) {
+  for (const e of Object.keys(MODELS)) {
+    if (MODELS[e] !== id) continue;
+    delete MODELS[e];
+    removeUnit(e);
+  }
+}
+
+// 毎秒と操作のたびに呼ばれる。消えていれば出し直し、押されてずれていれば戻す
 function renderModel(id, menu, m) {
   const def = m ? CFG.mobs[m.typeId] : null;
-  menu.ui.model.forEach(function (e, i) {
-    api.setOtherEntitySetting(id, e, "canSee", !!def);
-    if (!def) return;
-    const s = MODEL_SHAPES[def.shape][i];
-    const size = panelSize(menu, s[3], s[4], s[5]);
-    reshapeMesh(e, "Box", { width: size[0], height: size[1], depth: size[2], diffuseColor: def.look[[0, 1, 2, 0][i]] });
-    const pos = panelPos(menu, -1.36 + s[0] * 0.9, 0.2 + s[1], 0.35 + s[2]);
-    placeMesh(e, pos);
+  if (menu.model && (!def || menu.model.typeId !== m.typeId || !MODELS[menu.model.id])) {
+    removeModel(id);
+    menu.model = null;
+  }
+  if (!def) return;
+  const pos = modelPos(menu);
+  if (menu.model) {
+    const q = api.getPosition(menu.model.id);
+    if (Math.hypot(q[0] - pos[0], q[1] - pos[1], q[2] - pos[2]) > 0.3) api.setPosition(menu.model.id, pos[0], pos[1], pos[2]);
+    return;
+  }
+  spawning = true;
+  const e = safe("menuMob", function () {
+    return api.attemptSpawnMob(def.type, pos[0], pos[1], pos[2], { name: def.name, playSoundOnSpawn: false });
+  });
+  spawning = false;
+  if (e === null || e === undefined) return;    // モブ数の上限など。次の毎秒処理で再試行
+  MODELS[e] = id;
+  menu.model = { id: e, typeId: m.typeId };
+  const hidden = safe("menuMobHide", function () {
+    api.setMobSetting(e, "metaInfo", MOB_MARK);
+    api.setTargetedPlayerSettingForEveryone(e, "canSee", false, true);
+    api.setTargetedPlayerSettingForEveryone(e, "canAttack", false, true);
+    api.setOtherEntitySettings(id, e, { canSee: true, canAttack: false, nameTagInfo: BLANK_TAG });
+    return true;
+  });
+  if (!hidden) {      // ほかの人に見えてしまうくらいなら出さない
+    removeModel(id);
+    menu.model = null;
+    return;
+  }
+  const set = { hostilityRadius: 0, territoryRadius: 0, runAwayRadius: 0, tameInfo: null, isRideable: false, onDeathItemDrops: [], onDeathAura: 0 };
+  for (const k in set) safe("menuMobSet " + k, function () { api.setMobSetting(e, k, set[k]); });
+  safe("menuMobPose", function () {
+    api.setLifeformScale(e, def.view);
+    api.setMobAiState(e, "watching", { targetId: id }, { hold: true });
   });
 }
 
@@ -2309,7 +2351,7 @@ function removeUnitsOf(owner, kind) {
 function removeStrayMobs() {
   for (const id of mobTrash.splice(0)) removeUnit(id);
   for (const id of api.getMobIds()) {
-    if (UNITS[id]) continue;
+    if (UNITS[id] || MODELS[id]) continue;
     if (safe("mobMark", function () { return api.getMobSetting(id, "metaInfo"); }) === MOB_MARK) removeUnit(id);
   }
 }
@@ -3423,6 +3465,7 @@ function secondTick() {
       if (p.menu) {
         const a = p.menu.anchor;
         if (Math.hypot(pos[0] - a[0], pos[1] - a[1], pos[2] - a[2]) > CFG.menu.closeDist) closeMenu(id);
+        else if (p.menu.ui) renderModel(id, p.menu, selectedMob(p));
       }
       safe("table", function () { syncTable(id); });
       updateHud(id);
@@ -3524,6 +3567,7 @@ onPlayerDamagingOtherPlayer = (attacker, victim) => {
 };
 
 onPlayerDamagingMob = (id, mobId, damage) => {
+  if (MODELS[mobId]) return "preventDamage";
   const u = UNITS[mobId];
   if (!u) return;
   if (u.kind === "foe" ? u.owner !== id : !mayHurt(id, u.owner)) return "preventDamage";
@@ -3536,10 +3580,11 @@ onPlayerDamagingMob = (id, mobId, damage) => {
 
 // 召喚モブの攻撃は strike() だけが行う。本家AIの攻撃は二重になるので止める
 onMobDamagingPlayer = (mobId) => {
-  if (UNITS[mobId] && !striking) return "preventDamage";
+  if (MODELS[mobId] || (UNITS[mobId] && !striking)) return "preventDamage";
 };
 
 onMobDamagingOtherMob = (attacker, victim, damage) => {
+  if (MODELS[attacker] || MODELS[victim]) return "preventDamage";
   const v = UNITS[victim];
   if (!v && !UNITS[attacker]) return;
   if (!striking || !v) return "preventDamage";
@@ -3557,8 +3602,11 @@ onMobKilledOtherMob = (attacker, mobId) => {
   safe("unitLost", function () { unitLost(mobId); });
   return "preventDrop";
 };
-onMobDespawned = (mobId) => { if (UNITS[mobId]) safe("unitLost", function () { unitLost(mobId); }); };
-onWorldAttemptDespawnMob = (mobId) => { if (UNITS[mobId]) return "preventDespawn"; };
+onMobDespawned = (mobId) => {
+  delete MODELS[mobId];
+  if (UNITS[mobId]) safe("unitLost", function () { unitLost(mobId); });
+};
+onWorldAttemptDespawnMob = (mobId) => { if (UNITS[mobId] || MODELS[mobId]) return "preventDespawn"; };
 // 自然湧きのモブが戦闘場に混ざらないようにする
 onWorldAttemptSpawnMob = (type, x, y, z) => { if (!spawning && areaAt([x, y, z])) return "preventSpawn"; };
 

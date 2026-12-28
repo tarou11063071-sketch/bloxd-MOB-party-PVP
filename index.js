@@ -89,7 +89,7 @@ const CFG = {
   ],
   armorParts: [[46, "Helmet"], [47, "Chestplate"], [48, "Gauntlets"], [49, "Leggings"], [50, "Boots"]],
   slots: { weapon: 0, skill: [1, 2], menu: 8 },
-  menuItem: "Book",
+  menuItem: "Stick",       // 本は「本を開く」動作が優先されるため使えない
   // 出撃中だけ配るアイテム (右クリックしても本家の効果が出ない素材を使う)
   battleItems: { skill: ["Moonstone Fragment", "Diamond Fragment"], back: "Wooden Key" },
 
@@ -108,9 +108,9 @@ const CFG = {
       { name: "Health Regen", jp: "体力再生", max: 3, cost: 350, desc: "体力の自然回復が速くなる" },
       { name: "Knockback Resist", jp: "ふんばり", max: 3, cost: 250, desc: "ノックバックを受けにくくなる" },
     ],
-    randomCost: 800,   // おまかせエンチャント
-    randomLevel: 5,
   },
+  // 本家のエンチャント台で使う Aura。戦闘報酬のコイン1枚につき auraPerCoin 入る (100で1レベル)
+  table: { maxAuraLevel: 100, auraPerCoin: 8 },
 
   // ---------- ガチャ ----------
   gacha: {
@@ -387,6 +387,8 @@ function setInteractAll(id, prompt) {
 // ============================================================
 // 4. プレイヤーデータの保存と読み込み
 // ============================================================
+const GEAR_SLOTS = [CFG.slots.weapon].concat(CFG.armorParts.map(function (p) { return p[0]; }));
+
 function newData() {
   return {
     v: 1, coins: CFG.start.coins, gems: CFG.start.gems,
@@ -394,7 +396,9 @@ function newData() {
     pity: 0,       // 最後の Legendary 以上からの回数
     pityEpic: 0,   // 最後の Epic 以上からの回数
     weaponTier: CFG.start.weaponTier, armorTier: CFG.start.armorTier,
-    weaponEnchants: [], armorEnchants: [],
+    weaponEnchants: [], armorEnchants: [],   // ショップの指定エンチャント
+    tableEnchants: {},                       // エンチャント台で付けた分。スロット番号 -> { 効果名: レベル }
+    aura: 0,
     mobs: [], nextUid: 1, party1: null, party2: [],
     bestWave: 0,
   };
@@ -420,6 +424,16 @@ function cleanEnchants(list, defs) {
   return out;
 }
 
+// { 効果名: レベル } の形だけを残す。台の効果は種類が多いので名前は限定しない
+function cleanPerks(o) {
+  const out = {};
+  for (const name of o && typeof o === "object" ? Object.keys(o) : []) {
+    const level = int(o[name], 0, 0, 20);
+    if (level > 0 && /^[A-Za-z ]{1,30}$/.test(name)) out[name] = level;
+  }
+  return out;
+}
+
 // 壊れた値や、CFG から消えた項目があっても安全な形に直す
 function unpackData(raw) {
   const s = JSON.parse(raw);
@@ -431,6 +445,11 @@ function unpackData(raw) {
   d.armorTier = int(s.armorTier, d.armorTier, 0, CFG.armors.length - 1);
   d.weaponEnchants = cleanEnchants(s.weaponEnchants, CFG.enchants.weapon);
   d.armorEnchants = cleanEnchants(s.armorEnchants, CFG.enchants.armor);
+  for (const slot of GEAR_SLOTS) {
+    const perks = cleanPerks(s.tableEnchants && s.tableEnchants[slot]);
+    if (Object.keys(perks).length) d.tableEnchants[slot] = perks;
+  }
+  d.aura = int(s.aura, 0, 0, 1e6);
   let maxUid = 0;
   for (const a of Array.isArray(s.mobs) ? s.mobs : []) {
     if (!Array.isArray(a) || !CFG.mobs[a[1]]) continue;
@@ -521,26 +540,73 @@ function armorItem(tier, part) {
   return set ? set + " " + part : null;
 }
 
-// このゲームが配る全アイテム (再配布時に古い装備を消すため)
+// このゲームが配る全アイテム (再配布時に古い装備を消すため)。Book は以前の版のメニュー用
 const MANAGED_ITEMS = {};
-[CFG.menuItem, CFG.battleItems.back].concat(CFG.battleItems.skill).forEach(function (n) { MANAGED_ITEMS[n] = true; });
+["Book", CFG.menuItem, CFG.battleItems.back].concat(CFG.battleItems.skill).forEach(function (n) { MANAGED_ITEMS[n] = true; });
 CFG.weapons.forEach(function (w) { MANAGED_ITEMS[w.item] = true; });
 CFG.armors.forEach(function (a, tier) {
   CFG.armorParts.forEach(function (p) { if (a.set) MANAGED_ITEMS[armorItem(tier, p[1])] = true; });
 });
 
-function enchantAttributes(list, displayName) {
+// そのスロットの装備に付く効果。指定エンチャントと台の結果の高い方を使う
+function gearPerks(d, slot) {
+  const perks = Object.assign({}, d.tableEnchants[slot]);
+  for (const e of slot === CFG.slots.weapon ? d.weaponEnchants : d.armorEnchants) perks[e.name] = Math.max(perks[e.name] || 0, e.level);
+  return perks;
+}
+
+function gearItem(d, slot) {
+  if (slot === CFG.slots.weapon) return CFG.weapons[d.weaponTier].item;
+  return armorItem(d.armorTier, CFG.armorParts.find(function (p) { return p[0] === slot; })[1]);
+}
+
+function enchantAttributes(perks, displayName) {
   const attrs = { customDisplayName: displayName };
-  if (list.length) {
-    const enchantments = {};
-    let total = 0;
-    for (const e of list) {
-      enchantments[e.name] = e.level;
-      total += e.level;
-    }
-    attrs.customAttributes = { enchantments: enchantments, enchantmentTier: "Tier " + clamp(total, 1, 5) };
-  }
+  const total = Object.keys(perks).reduce(function (sum, k) { return sum + perks[k]; }, 0);
+  if (total) attrs.customAttributes = { enchantments: perks, enchantmentTier: "Tier " + clamp(total, 1, 5) };
   return attrs;
+}
+
+// エンチャント台で装備に付いた効果をセーブデータに取り込む。下がった効果は元のレベルを保つ。
+// 新しく増えた効果の説明を配列で返す
+function readTableEnchants(id) {
+  const d = PL[id].d, gained = [];
+  for (let i = 0; i <= 50; i++) {
+    const it = api.getItemSlot(id, i);
+    if (!it || !MANAGED_ITEMS[it.name]) continue;
+    const slot = GEAR_SLOTS.find(function (g) { return gearItem(d, g) === it.name; });
+    const attrs = it.attributes && it.attributes.customAttributes;
+    if (slot === undefined || !attrs) continue;
+    const have = gearPerks(d, slot), got = cleanPerks(attrs.enchantments);
+    for (const name in got) {
+      if (got[name] <= (have[name] || 0)) continue;
+      if (!d.tableEnchants[slot]) d.tableEnchants[slot] = {};
+      d.tableEnchants[slot][name] = got[name];
+      const def = CFG.enchants.weapon.concat(CFG.enchants.armor).find(function (x) { return x.name === name; });
+      gained.push((def ? def.jp : name) + " Lv" + got[name]);
+    }
+  }
+  if (gained.length) markDirty(id);
+  return gained;
+}
+
+function setAura(id) {
+  safe("aura", function () { api.setTotalAura(id, PL[id].d.aura); });
+}
+
+// ロビーにいる間、台で使われた Aura と付いた効果を1秒ごとに反映する
+function syncTable(id) {
+  const p = PL[id];
+  if (p.mode) return;
+  const aura = Math.floor(api.getAuraInfo(id).totalAura);
+  if (aura !== p.d.aura) {
+    p.d.aura = aura;
+    markDirty(id);
+  }
+  const gained = readTableEnchants(id);
+  if (!gained.length) return;
+  gearChanged(id);
+  tell(id, "エンチャント台の結果を保存しました: " + gained.join(", "), COL.ok);
 }
 
 // 現在のティアとエンチャントどおりに武器・防具を配り直す。
@@ -549,16 +615,17 @@ function givePlayerGear(id) {
   const p = PL[id];
   if (!p) return;
   const d = p.d;
+  safe("readTable", function () { readTableEnchants(id); });   // 配り直しで台の効果が消えないように先に取り込む
   for (let i = 0; i <= 50; i++) {
     const it = api.getItemSlot(id, i);
     if (it && MANAGED_ITEMS[it.name]) api.setItemSlot(id, i, "Air");
   }
   const w = CFG.weapons[d.weaponTier];
   const a = CFG.armors[d.armorTier];
-  api.setItemSlot(id, CFG.slots.weapon, w.item, null, enchantAttributes(d.weaponEnchants, w.name));
+  api.setItemSlot(id, CFG.slots.weapon, w.item, null, enchantAttributes(gearPerks(d, CFG.slots.weapon), w.name));
   if (a.set) {
     for (const part of CFG.armorParts) {
-      api.setItemSlot(id, part[0], armorItem(d.armorTier, part[1]), null, enchantAttributes(d.armorEnchants, a.name));
+      api.setItemSlot(id, part[0], armorItem(d.armorTier, part[1]), null, enchantAttributes(gearPerks(d, part[0]), a.name));
     }
   }
   if (p.mode) {
@@ -572,7 +639,8 @@ function givePlayerGear(id) {
   }
   if (p.b) for (let i = 0; i < p.b.party.length; i++) giveSkillItem(id, i);
   const pas = p.b ? p.b.passive : { deal: 0, take: 0 };
-  api.setClientOptions(id, { dealingDamageMultiplier: w.dealMul * (1 + pas.deal), receivingDamageMultiplier: a.takeMul * (1 - pas.take) });
+  // 台に装備を入れられるよう、ロビーでは持ち物を動かせるようにする
+  api.setClientOptions(id, { inventoryItemsMoveable: !p.mode || isAdmin(id), dealingDamageMultiplier: w.dealMul * (1 + pas.deal), receivingDamageMultiplier: a.takeMul * (1 - pas.take) });
 }
 
 function gearChanged(id) {
@@ -627,43 +695,6 @@ function enchantGear(id, kind, name) {
   notify(id, def.jp + " Lv" + next + " を付与しました", COL.ok);
 }
 
-// おまかせ: 本家のエンチャント台と同じ抽選結果を取り込む。今より低いレベルには下がらない
-function randomEnchant(id, kind) {
-  const d = PL[id].d;
-  const item = kind === "weapon" ? CFG.weapons[d.weaponTier].item : armorItem(d.armorTier, "Chestplate");
-  if (!item) return notify(id, "先に防具を用意してください", COL.bad);
-  const defs = CFG.enchants[kind];
-  const list = d[kind + "Enchants"];
-  if (defs.every(function (x) { return enchantLevel(list, x.name) >= x.max; })) {
-    return notify(id, "すべて最大レベルです", COL.info);
-  }
-  if (!spend(id, "coins", CFG.enchants.randomCost)) {
-    return notify(id, "コインが足りません (必要 " + CFG.enchants.randomCost + ")", COL.bad);
-  }
-  const rolled = safe("rollEnchant", function () {
-    const r = api.createEnchantmentAttributesForItem(item, CFG.enchants.randomLevel);
-    return r && ((r.customAttributes && r.customAttributes.enchantments) || r.enchantments);
-  }) || {};
-  const gained = [];
-  for (const def of defs) {
-    const level = int(rolled[def.name], 0, 0, def.max);
-    if (level > enchantLevel(list, def.name)) {
-      setEnchantLevel(list, def.name, level);
-      gained.push(def.jp + " Lv" + level);
-    }
-  }
-  if (!gained.length) {
-    // 強くならない結果だった場合は、未完成のものを1つだけ上げる (払い損を防ぐ)
-    const def = pick(defs.filter(function (x) { return enchantLevel(list, x.name) < x.max; }));
-    const level = enchantLevel(list, def.name) + 1;
-    setEnchantLevel(list, def.name, level);
-    gained.push(def.jp + " Lv" + level);
-  }
-  gearChanged(id);
-  sound(id, "magicAccent2");
-  notify(id, "おまかせエンチャント: " + gained.join(", "), COL.ok);
-}
-
 // ============================================================
 // 6. ショップ画面 (装備 / エンチャント / ガチャ)
 // ============================================================
@@ -698,11 +729,6 @@ function refreshShop(id) {
           buyButtonText: full ? "最大" : "付与 " + def.cost * (lv + 1) + "コイン", canBuy: !full,
         });
       }
-      shopItem(id, "mpp_enchant", kind + ":random", {
-        image: "Diamond Enchanting Table", sortPriority: order--, customTitle: jp + " おまかせエンチャント",
-        description: "ランダムに付与。今のレベルより下がることはない",
-        buyButtonText: "抽選 " + CFG.enchants.randomCost + "コイン",
-      });
     }
     const g = CFG.gacha;
     const rates = Object.keys(g.rarities).map(function (k) { return g.rarities[k].name + " " + g.rarities[k].rate + "%"; }).join(" / ");
@@ -725,11 +751,12 @@ function openShopAt(id, category) {
 }
 
 function handleShopBuy(id, category, key) {
+  readTableEnchants(id);     // ティアが変わる前に、台の効果を取り込んでおく
   if (category === "mpp_gear") return upgradeGear(id, key);
   if (category === "mpp_enchant") {
     const at = key.indexOf(":");
     const kind = key.slice(0, at), name = key.slice(at + 1);
-    return name === "random" ? randomEnchant(id, kind) : enchantGear(id, kind, name);
+    return enchantGear(id, kind, name);
   }
   if (category === "mpp_gacha") {
     return doGacha(id, key.slice(-2) === "10" ? 10 : 1, key.indexOf("gems") === 0 ? "gems" : "coins");
@@ -1433,7 +1460,9 @@ function leaveMode(id, quitting) {
   if (h && h.onLeave) safe("onLeave", function () { h.onLeave(id); });
   p.mode = null;
   endBattle(id, quitting);
-  if (!quitting) safe("gear", function () { givePlayerGear(id); });
+  if (quitting) return;
+  setAura(id);
+  safe("gear", function () { givePlayerGear(id); });
 }
 
 function toLobby(id) {
@@ -2151,6 +2180,7 @@ function playerUp(id) {
   b.safeUntil = now + CFG.battle.protectMs;
   b.swiftAt = 0;
   for (const s of b.party) s.downUntil = now + 300;
+  setAura(id);               // 死亡で減った分を戻す
   safe("gear", function () { givePlayerGear(id); });
   healFull(id);
   const h = playerMode(id);
@@ -2362,7 +2392,11 @@ function battleHudLines(p) {
 function giveReward(id, r, label) {
   const p = PL[id];
   if (!p) return;
-  if (r.coins) addCoins(id, r.coins);
+  if (r.coins) {
+    addCoins(id, r.coins);
+    p.d.aura = Math.min(CFG.table.maxAuraLevel * 100, p.d.aura + r.coins * CFG.table.auraPerCoin);
+    setAura(id);
+  }
   if (r.gems) addGems(id, r.gems);
   if (r.xp && p.b) giveMobXp(id, p.b.party.map(function (s) { return s.mob; }), r.xp);
   if (!label) return;
@@ -3050,18 +3084,19 @@ function setupPlayer(id, joined) {
   const admin = isAdmin(id);
   safe("options", function () {
     api.setClientOptions(id, {
-      canChange: admin, canCraft: false, inventoryItemsMoveable: admin, fallDamage: false, showProgressBar: false,
+      canChange: admin, canCraft: false, maxAuraLevel: CFG.table.maxAuraLevel, fallDamage: false, showProgressBar: false,
       autoRespawn: true, secsToRespawn: CFG.battle.respawnSecs, isReceivingDamageCooldownGlobal: false,
       lobbyLeaderboardInfo: BOARD_COLUMNS,
     });
     // 攻撃の可否は onPlayerDamagingOtherPlayer で決めるので、狙うこと自体は常に許可しておく
     api.setTargetedPlayerSettingForEveryone(id, "canAttack", true, true);
   });
+  setAura(id);
   safe("gear", function () { givePlayerGear(id); });
   refreshShop(id);
   if (joined) {
     if (getBuilt().lobby) safe("spawn", function () { toLobby(id); });
-    tell(id, "MOB PARTNER PVP へようこそ。本のアイテムか !menu で育成メニュー、!help で操作一覧。", COL.gold);
+    tell(id, "MOB PARTNER PVP へようこそ。棒の右クリックか !menu で育成メニュー、!help で操作一覧。", COL.gold);
   }
   if (admin && !getBuilt().lobby) tell(id, "ロビーが未建築です。!buildworld で全エリアを自動建築します。", COL.info);
   p.area = safe("area", function () { return areaAt(api.getPosition(id)); }) || null;
@@ -3101,6 +3136,7 @@ function secondTick() {
         const a = p.menu.anchor;
         if (Math.hypot(pos[0] - a[0], pos[1] - a[1], pos[2] - a[2]) > CFG.menu.closeDist) closeMenu(id);
       }
+      safe("table", function () { syncTable(id); });
       updateHud(id);
       updateBoard(id);
     });
@@ -3150,6 +3186,7 @@ onPlayerAltAction = (id, x, y, z, block, targetEId) => {
       if (i >= 0) return pressMenu(id, i === 9 ? 0 : i + 1);
     }
     if (p.mode) return battleAltAction(id, targetEId);
+    if (!targetEId && /Enchanting Table$/.test(block)) return;      // 棒を持ったまま台を開いてもメニューを出さない
     if ((targetEId && FIX.gacha[targetEId]) || (FIX.ready && !targetEId && isGachaBlock(x, y, z))) {
       return doGacha(id, api.isPlayerCrouching(id) ? 10 : 1, "coins");
     }

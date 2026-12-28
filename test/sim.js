@@ -118,6 +118,8 @@ function makeWorld() {
     setVelocity: () => {}, setCameraDirection: (id, d) => { P(id).dir = d; }, setEntityRotation: (id) => { E(id); },
     getPlayerFacingInfo: (id) => ({ dir: P(id).dir }), isPlayerCrouching: (id) => !!P(id).crouch,
     getHeldItem: (id) => P(id).slots[P(id).held] || null,
+    getAuraInfo: (id) => ({ level: Math.floor((P(id).aura || 0) / 100), totalAura: P(id).aura || 0, auraPerLevel: 100 }),
+    setTotalAura: (id, n) => { assert(Number.isInteger(n) && n >= 0); P(id).aura = Math.min(n, (P(id).opts.maxAuraLevel || 0) * 100); },
     getItemSlot: (id, i) => P(id).slots[i] || null,
     setItemSlot: (id, i, n, amt, attrs) => {
       itemOk(n); const s = P(id).slots;
@@ -258,7 +260,7 @@ const tests = {
     for (const g of A.lobby.gates) { w.now += 2000; const o = A.lobby.origin; w.g.onBlockStandStart(id, o[0] + g.x, o[1], o[2] - 13, "x"); assert.strictEqual(w.T.areaAt(w.players[id].pos), C.modes[g.mode].area); w.say(id, "!lobby"); assert.strictEqual(w.T.areaAt(w.players[id].pos), "lobby"); }
     // 看板とゲートの壁の右クリックでも出撃できる
     w.now += 2000; w.click(id, Object.keys(w.T.FIX.gates)[1]); assert.strictEqual(w.T.PL[id].mode, "ffa2"); w.say(id, "!lobby"); w.now += 2000;
-    w.click(id, null, [A.lobby.gates[0].x, 82, -15]); assert.strictEqual(w.T.PL[id].mode, "ffa1"); w.say(id, "!lobby"); assert.strictEqual(w.players[id].slots[8].name, "Book");
+    w.click(id, null, [A.lobby.gates[0].x, 82, -15]); assert.strictEqual(w.T.PL[id].mode, "ffa1"); w.say(id, "!lobby"); assert.strictEqual(w.players[id].slots[8].name, "Stick");
     // ガチャ: メッシュ、当たり判定ブロック、しゃがみ10連、押しっぱなし
     const P = w.T.PL[id]; P.d.coins = 5000; const gid = Object.keys(w.T.FIX.gacha)[0];
     w.click(id, gid); assert.strictEqual(P.d.coins, 4900);
@@ -308,7 +310,7 @@ const tests = {
 
   "装備: 強化、エンチャント、再配布で増えない": () => {
     const w = makeWorld().load(), id = w.join("a"), T = w.T, P = T.PL[id], S = w.players[id].slots, buy = (c, k) => w.g.onPlayerBoughtShopItem(id, c, k);
-    assert.strictEqual(S[0].name, "Wood Sword"); assert.strictEqual(S[46].name, "Wood Helmet"); assert.strictEqual(S[8].name, "Book");
+    assert.strictEqual(S[0].name, "Wood Sword"); assert.strictEqual(S[46].name, "Wood Helmet"); assert.strictEqual(S[8].name, "Stick");
     buy("mpp_gear", "weapon"); assert.strictEqual(P.d.weaponTier, 0); assert.strictEqual(P.d.coins, 200);
     P.d.coins = 1e6; for (let i = 0; i < 8; i++) { buy("mpp_gear", "weapon"); buy("mpp_gear", "armor"); }
     assert.strictEqual(P.d.weaponTier, 5); assert.strictEqual(P.d.armorTier, 5); assert.strictEqual(S[0].name, "Moonstone Sword"); assert.strictEqual(S[50].name, "Astral Boots");
@@ -317,11 +319,23 @@ const tests = {
     assert.strictEqual(JSON.stringify(P.d.weaponEnchants), '[{"name":"Damage","level":2}]');
     assert.strictEqual(JSON.stringify(S[0].attributes.customAttributes), '{"enchantments":{"Damage":2},"enchantmentTier":"Tier 2"}');
     buy("mpp_enchant", "armor:Protection"); assert.strictEqual(S[47].attributes.customAttributes.enchantments.Protection, 1);
-    for (let i = 0; i < 9; i++) buy("mpp_enchant", "weapon:Damage"); buy("mpp_enchant", "weapon:random"); assert.strictEqual(P.d.weaponEnchants.find((e) => e.name === "Damage").level, 5, "おまかせで下がらない");
-    for (const res of [{ enchantments: { Protection: 3 } }, {}, null]) { w.enchantResult = res; buy("mpp_enchant", "armor:random"); }
-    for (let i = 0; i < 60; i++) buy("mpp_enchant", "armor:random"); c = P.d.coins; buy("mpp_enchant", "armor:random"); assert.strictEqual(P.d.coins, c, "全部最大なら払わない");
-    S[5] = { name: "Moonstone Sword" }; T.givePlayerGear(id); assert(!S[5]); assert.strictEqual(Object.keys(S).length, 7);
+    for (let i = 0; i < 9; i++) buy("mpp_enchant", "weapon:Damage"); assert.strictEqual(P.d.weaponEnchants.find((e) => e.name === "Damage").level, 5); c = P.d.coins; buy("mpp_enchant", "weapon:random"); assert.strictEqual(P.d.coins, c); assert(!Object.values(w.players[id].shop.mpp_enchant).some((x) => /おまかせ/.test(x.customTitle)));
+    S[4] = { name: "Book" }; S[5] = { name: "Moonstone Sword" }; T.givePlayerGear(id); assert(!S[5] && !S[4], "以前の本を回収"); w.players[id].held = 8; w.click(id); assert(P.menu, "棒で開く"); w.say(id, "!close"); assert.strictEqual(Object.keys(S).length, 7);
     P.d.armorTier = 0; T.givePlayerGear(id); assert(!S[46]); w.noErrors();
+  },
+
+  "エンチャント台: 効果とAuraを保存し、再配布・出撃・入り直しで消えない": () => {
+    const w = arena(["a", "b"]), [a] = w.ids, T = w.T, pl = w.players[a], S = pl.slots; w.native = false;
+    const table = (i, e) => { S[i].attributes = { customAttributes: { enchantmentTier: "Tier 5", enchantments: e } }; }, en = (i) => ({ ...w.players[a].slots[i].attributes.customAttributes.enchantments });
+    assert.strictEqual(pl.opts.maxAuraLevel, 100); assert.strictEqual(pl.opts.inventoryItemsMoveable, true);
+    w.d(a).coins = 1e5; w.g.onPlayerBoughtShopItem(a, "mpp_enchant", "weapon:Damage"); w.g.onPlayerBoughtShopItem(a, "mpp_enchant", "weapon:Damage");
+    pl.aura = 5000; w.tick(20); assert.strictEqual(w.d(a).aura, 5000); pl.aura = 700; table(0, { Damage: 1, "Attack Speed": 2 }); table(47, { Protection: 3, "Health Regen": 1 }); w.tick(20);
+    assert.deepStrictEqual(en(0), { "Attack Speed": 2, Damage: 2 }); assert.deepStrictEqual(en(47), { Protection: 3, "Health Regen": 1 }); assert(!S[46].attributes.customAttributes, "ほかの部位には付かない"); assert.strictEqual(w.d(a).aura, 700);
+    // 反映前にすぐ強化・出撃しても失わない。別の場所に動かした装備も戻る
+    table(0, { "Critical Damage": 3 }); w.g.onPlayerBoughtShopItem(a, "mpp_gear", "weapon"); assert.strictEqual(en(0)["Critical Damage"], 3); table(0, { "Vertical Knockback": 1 }); S[5] = S[0]; delete S[0]; w.say(a, "!play 1"); assert(!S[5]); assert.strictEqual(en(0)["Vertical Knockback"], 1); assert.strictEqual(en(0).Damage, 2); assert.strictEqual(pl.opts.inventoryItemsMoveable, false);
+    w.say(w.ids[1], "!play 1"); w.tick(60); w.damage(a, w.ids[1], 999); assert.strictEqual(w.d(a).aura, 700 + 35 * 8); w.damage(w.ids[1], a, 1); w.tick(80); pl.aura = 1; w.say(a, "!lobby"); assert.strictEqual(pl.aura, 980, "戦闘中に減ったAuraは戻す"); assert.strictEqual(pl.opts.inventoryItemsMoveable, true);
+    w.leave(a); w.join("a"); assert.strictEqual(w.players[a].aura, 980); assert.strictEqual(en(0)["Critical Damage"], 3); assert.strictEqual(en(47).Protection, 3); w.click(a, null, [0, 81, 0]);
+    w.players[a].held = 8; w.g.onPlayerAltAction(a, 5, 81, 5, "Diamond Enchanting Table", null); assert(!T.PL[a].menu); w.noErrors();
   },
 
   "メニュー: 本人のみ表示、全ページ操作、閉じると全削除": () => {
@@ -418,7 +432,7 @@ Object.assign(tests, {
     w.players[a].pos = [90, 81, 5]; w.tick(40); assert(Math.hypot(mob.pos[0] - 90, mob.pos[2] - 5) < 6, "追従");
     w.players[a].pos = [118, 81, -18]; w.tick(5); assert(Math.hypot(mob.pos[0] - 118, mob.pos[2] + 18) < 4, "ワープ");
     w.say(a, "!menu"); assert(!T.PL[a].menu, "出撃中はメニューを開けない");
-    w.press(a, 8); assert.strictEqual(T.PL[a].mode, null); assert.strictEqual(T.areaAt(w.players[a].pos), "lobby"); assert.strictEqual(Object.keys(w.mobs).length, 0); assert.strictEqual(S[8].name, "Book"); assert(!S[1]); assert.strictEqual(w.players[a].opts.maxHealth, undefined); assert.strictEqual(w.players[a].hp, 100);
+    w.press(a, 8); assert.strictEqual(T.PL[a].mode, null); assert.strictEqual(T.areaAt(w.players[a].pos), "lobby"); assert.strictEqual(Object.keys(w.mobs).length, 0); assert.strictEqual(S[8].name, "Stick"); assert(!S[1]); assert.strictEqual(w.players[a].opts.maxHealth, undefined); assert.strictEqual(w.players[a].hp, 100);
     w.say(a, "!play 2"); w.tick(12); assert.strictEqual(w.allies(a).length, 2); assert.strictEqual(S[2].name, "Diamond Fragment"); w.leave(a); assert.strictEqual(Object.keys(w.mobs).length, 0); w.consistent(); w.noErrors();
   },
 

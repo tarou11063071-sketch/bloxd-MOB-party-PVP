@@ -236,7 +236,8 @@ const CFG = {
 
   // ---------- 3Dメニュー ----------
   // メッシュ総数の上限は400。固定設置物とカプセルの分を残し、メニュー全体は meshBudget まで
-  menu: { dist: 3.2, centerY: 1.6, width: 4.6, height: 2.7, meshBudget: 260, closeDist: 6, mobsPerPage: 7 },
+  // tagUp: 名札の文字はメッシュの下端からこの高さに出る。charW: 文字1pxあたりの全角の幅。どちらも実機の画面から測った値
+  menu: { dist: 3.2, centerY: 1.65, width: 4.7, height: 2.9, meshBudget: 245, closeDist: 6, mobsPerPage: 7, tagUp: 0.55, charW: 0.0043 },
 };
 
 const STAT_KEYS = ["hp", "atk", "def", "spd"];
@@ -327,12 +328,24 @@ function meshCount(prefix) {
   return n;
 }
 
+// 本家のメッシュは下端が基準点なので、pos が中心になるように半分の高さだけ下げて置く (Person は足元のまま)
+const MESH_HALF = {};     // entityId -> 高さの半分
+function setMeshHalf(id, type, opts) {
+  MESH_HALF[id] = type === "Box" ? opts.height / 2 : type === "BloxdBlock" ? (Array.isArray(opts.size) ? opts.size[1] : opts.size) / 2 : 0;
+}
+function placeMesh(id, pos) { api.setPosition(id, pos[0], pos[1] - MESH_HALF[id], pos[2]); }
+function reshapeMesh(id, type, opts) {
+  api.updateMeshEntity(id, type, opts);
+  setMeshHalf(id, type, opts);
+}
+
 function makeMesh(group, type, opts, pos, name) {
   const id = api.attemptCreateMeshEntity(type, opts, name || "");
   if (id === null || id === undefined) return null;
   MESH[id] = group;
   meshChanged = true;
-  api.setPosition(id, pos[0], pos[1], pos[2]);
+  setMeshHalf(id, type, opts);
+  placeMesh(id, pos);
   return id;
 }
 
@@ -341,6 +354,8 @@ function removeMesh(id) {
   try {
     api.deleteMeshEntity(id);
     delete MESH[id];
+    delete MESH_HALF[id];
+    delete LABELS[id];
     meshChanged = true;
   } catch (e) {
     if (meshTrash.indexOf(id) < 0) meshTrash.push(id);
@@ -384,13 +399,21 @@ function removeOldMeshes() {
 }
 
 // 全員に見える看板用のネームタグ
+const LABELS = {};        // entityId -> 看板の表示内容
+const BLANK_TAG = { backgroundColor: "rgba(0, 0, 0, 0)", content: [{ str: " ", style: { fontSize: "1px" } }], healthbar: { display: "never" } };
 function setLabelAll(id, title, subtitle, color) {
-  api.setTargetedPlayerSettingForEveryone(id, "nameTagInfo", {
+  LABELS[id] = {
     backgroundColor: "rgba(15, 18, 30, 0.8)",
-    content: [{ str: title, style: { color: color || COL.white, fontSize: "20px" } }],
-    subtitle: subtitle ? [{ str: subtitle, style: { color: COL.dim, fontSize: "14px" } }] : [],
+    content: [{ str: title, style: { color: color || COL.white, fontSize: "26px" } }],
+    subtitle: subtitle ? [{ str: subtitle, style: { color: COL.dim, fontSize: "18px" } }] : [],
     healthbar: { display: "never" },
-  }, true);
+  };
+  api.setTargetedPlayerSettingForEveryone(id, "nameTagInfo", LABELS[id], true);
+  for (const q in PL) if (PL[q].menu && PL[q].menu.ui) api.setOtherEntitySetting(q, id, "nameTagInfo", BLANK_TAG);
+}
+// 看板の文字は壁やパネルを透けて見えるので、育成メニューを開いている間は本人にだけ消す
+function showLabels(id, visible) {
+  for (const e in LABELS) safe("labels", function () { api.setOtherEntitySetting(id, e, "nameTagInfo", visible ? LABELS[e] : BLANK_TAG); });
 }
 
 function setInteractAll(id, prompt) {
@@ -1132,7 +1155,7 @@ function orbOpts(rarity, size) {
   return { width: size, height: size, depth: size, diffuseColor: rarity.rgb, emissiveColor: rarity.rgb };
 }
 function paintOrb(orb, rarity, size) {
-  if (orb.id !== null) api.updateMeshEntity(orb.id, "Box", orbOpts(rarity, size));
+  if (orb.id !== null) reshapeMesh(orb.id, "Box", orbOpts(rarity, size));
 }
 
 // 花火を times 発、時間差で打ち上げる。Mythic は虹色
@@ -1201,7 +1224,7 @@ function showTick() {
     show.orbs.forEach(function (orb, i) {
       if (orb.id === null) return;
       const k = clamp((now - orb.born) / 400, 0, 1), y = Math.sin(sec * 4 + i) * 0.08;
-      api.setPosition(orb.id, orb.from[0] + (orb.to[0] - orb.from[0]) * k, orb.from[1] + (orb.to[1] - orb.from[1]) * k + y, orb.from[2] + (orb.to[2] - orb.from[2]) * k);
+      placeMesh(orb.id, [orb.from[0] + (orb.to[0] - orb.from[0]) * k, orb.from[1] + (orb.to[1] - orb.from[1]) * k + y, orb.from[2] + (orb.to[2] - orb.from[2]) * k]);
       api.setEntityRotation(orb.id, 0, sec * 4, 0);
     });
   }
@@ -1228,7 +1251,7 @@ function gachaParts(body, capsules) {
     box(0, 0.62, 1.34, 1.1, 0.8, 0.12, c.dark),           // 取り出し口
     box(0, 0.18, 1.52, 1.3, 0.12, 0.5, c.white),          // 受け皿
     box(0.95, 0.75, 1.36, 0.4, 0.4, 0.14, c.gold),        // ハンドルの軸
-    box(0.95, 0.75, 1.46, 0.12, 0.62, 0.1, c.white),      // ハンドル
+    box(0.95, 1.06, 1.46, 0.12, 0.62, 0.1, c.white),      // ハンドル (下端の軸を中心に回る)
     { type: "BloxdBlock", at: [0, 2.35, 0], opts: { blockName: "Glass", size: [2.4, 2, 2.4] } },   // ガラスケース
     box(0, 3.45, 0, 2.7, 0.2, 2.7, c.gold),               // 天板の縁
     box(0, 3.75, 0, 2.2, 0.4, 2.2, c.red),                // 屋根
@@ -1764,7 +1787,7 @@ function useGate(id, modeKey) {
 // 12. 目の前に開く3D育成メニュー (本人だけに表示)
 // ============================================================
 // 操作は3通り: 3Dボタンを右クリック / チャットで番号 / !close
-const MENU_BLOCKS = { hp: "Red Concrete", atk: "Orange Concrete", def: "Light Blue Concrete", spd: "Lime Concrete" };
+const STAT_COLORS = { hp: "#ff8f8f", atk: "#ffb566", def: "#7fd4ff", spd: "#a5f08a" };
 
 function selectedMob(p) { return findMob(p.d, p.sel); }
 
@@ -1858,10 +1881,10 @@ const PAGES = {
   },
   trait: function (p, m) {
     const items = Object.keys(CFG.traits).map(function (k) {
-      return { label: CFG.traits[k].name + " " + CFG.traits[k].desc, on: m.traitId === k, run: function (id) { setMobChoice(id, m, "traitId", k); } };
+      return { label: CFG.traits[k].name, desc: CFG.traits[k].desc, on: m.traitId === k, run: function (id) { setMobChoice(id, m, "traitId", k); } };
     });
     items.push({ label: "[ランダム決定]", run: function (id) { setMobChoice(id, m, "traitId"); } }, MOB_PREV, MOB_NEXT);
-    return { title: "特性の変更", note: "いつでも無料で変更できます", items: items };
+    return { title: "特性の変更", note: "選択中: " + CFG.traits[m.traitId].name + "\n" + CFG.traits[m.traitId].desc, items: items };
   },
   stats: function (p, m) {
     const step = p.menu.step, amount = step || m.statPoints;
@@ -1877,10 +1900,10 @@ const PAGES = {
   },
   skill: function (p, m) {
     const items = Object.keys(CFG.skills).map(function (k) {
-      return { label: CFG.skills[k].name + " " + CFG.skills[k].desc, on: m.skillId === k, run: function (id) { setMobChoice(id, m, "skillId", k); } };
+      return { label: CFG.skills[k].name, desc: CFG.skills[k].desc, on: m.skillId === k, run: function (id) { setMobChoice(id, m, "skillId", k); } };
     });
     items.push({ label: "[ランダム決定]", run: function (id) { setMobChoice(id, m, "skillId"); } }, MOB_NEXT);
-    return { title: "必殺技の変更", note: "いつでも無料で変更できます", items: items };
+    return { title: "必殺技の変更", note: "選択中: " + CFG.skills[m.skillId].name + "\n" + CFG.skills[m.skillId].desc, items: items };
   },
 };
 
@@ -1920,13 +1943,17 @@ function openMenu(id) {
     removeGroup("menu:" + id);
     tell(id, "今は3D表示が混み合っています。チャットの番号で操作してください。", COL.info);
   }
+  if (p.menu.ui) showLabels(id, false);
   sound(id, "rpgBookOpen");
   renderMenu(id);
 }
 
 function closeMenu(id) {
   const p = PL[id];
-  if (p) p.menu = null;
+  if (p && p.menu) {
+    if (p.menu.ui) showLabels(id, true);
+    p.menu = null;
+  }
   removeGroup("menu:" + id);
 }
 
@@ -1938,14 +1965,20 @@ function panelPos(menu, r, u, near) {
 }
 function panelSize(menu, w, h, d) { return menu.f[0] !== 0 ? [d, h, w] : [w, h, d]; }
 
-const BTN_W = 0.34;
-const BAR = { left: -2.2, width: 1.2, top: -0.35, gap: 0.27 };
+// パネル内の配置 (中心からの 右, 上)。左がモブの情報、右が2列のボタン
+const MENU_LINES = {
+  // 名前: [右, 上, 使える幅, 最大の文字サイズpx]
+  title: [0.8, 1.25, 2.8, 34], note0: [0.8, 1.02, 2.9, 24], note1: [0.8, 0.86, 2.9, 24],
+  name: [-1.52, 1.25, 1.5, 28], trait: [-1.52, 1.05, 1.5, 22], skill: [-1.52, 0.88, 1.5, 22],
+  hp: [-1.52, -0.56, 1.5, 24], atk: [-1.52, -0.77, 1.5, 24], def: [-1.52, -0.98, 1.5, 24], spd: [-1.52, -1.19, 1.5, 24],
+};
+const BTN = { w: 1.42, h: 0.34, left: 0.05, colGap: 1.5, top: 0.58, rowGap: 0.42 };
+const MENU_MESHES = 1 + 4 + 20 + Object.keys(MENU_LINES).length;
 
 // 失敗したら null (呼び出し側がグループごと削除する)
 function createMenuMeshes(id, menu) {
   const C = CFG.menu, group = "menu:" + id;
-  const NEEDED = 22;
-  if (meshCount("menu:") + NEEDED > C.meshBudget) return null;
+  if (meshCount("menu:") + MENU_MESHES > C.meshBudget) return null;
   let ok = true;
   const add = function (type, opts, r, u, near) {
     if (!ok) return null;
@@ -1953,24 +1986,31 @@ function createMenuMeshes(id, menu) {
     if (e === null) { ok = false; return null; }
     // 先に全員 (後から来る人も含む) へ非表示にしてから、本人だけ表示に戻す
     api.setTargetedPlayerSettingForEveryone(e, "canSee", false, true);
-    api.setOtherEntitySetting(id, e, "canSee", true);
+    api.setOtherEntitySettings(id, e, { canSee: true, canAttack: false });
     return e;
   };
   const block = function (name, r, u, near, w, h, d) {
     return add("BloxdBlock", { blockName: name, size: panelSize(menu, w, h, d) }, r, u, near);
   };
-  const ui = { bars: {}, model: [], buttons: [], info: null };
+  // 文字だけを出す見えない箱。文字の中心が (r, u) に来るように tagUp だけ下に置く
+  // ボタンより手前にある分だけ外側へずれて見えるので、目の位置を基準に内側へ寄せる
+  const text = function (r, u) {
+    const k = (C.dist - 0.25) / (C.dist - 0.08), eyeU = 1.6 - C.centerY;
+    r *= k;
+    u = eyeU + (u - eyeU) * k;
+    const e = add("Box", { width: 0.1, height: 0.1, depth: 0.1, diffuseColor: [0, 0, 0] }, r, u - C.tagUp + 0.05, 0.25);
+    if (e !== null) api.setOtherEntitySetting(id, e, "opacity", 0);
+    return e;
+  };
+  const ui = { lines: {}, model: [], buttons: [], labels: [], blocks: [] };
   block("Black Concrete", 0, 0, 0, C.width, C.height, 0.06);                          // 背面
-  block("Block of Gold", 0, C.height / 2, 0.04, C.width + 0.1, 0.08, 0.14);           // 枠 (上)
-  block("Block of Gold", 0, -C.height / 2, 0.04, C.width + 0.1, 0.08, 0.14);          // 枠 (下)
-  ui.info = block("Block of Gold", BAR.left + BAR.width / 2, 0.02, 0.08, BAR.width, 0.04, 0.06);
-  STAT_KEYS.forEach(function (k, i) {
-    ui.bars[k] = block(MENU_BLOCKS[k], BAR.left + 0.5, BAR.top - i * BAR.gap, 0.1, 1, 0.1, 0.08);
-  });
   for (let i = 0; i < 4; i++) ui.model.push(add("Box", { width: 0.2, height: 0.2, depth: 0.2, diffuseColor: [128, 128, 128] }, 0, 0, 0.35));
+  for (const k in MENU_LINES) ui.lines[k] = text(MENU_LINES[k][0], MENU_LINES[k][1]);
   for (let i = 0; i < 10; i++) {    // 0〜8 = 番号1〜9、9 = 番号0 (戻る)
-    const col = i < 5 ? 0 : 1, row = i % 5;
-    ui.buttons.push(block(i === 9 ? "Red Concrete" : "Light Blue Concrete", 0.55 + col * 1.2, 0.95 - row * 0.5, 0.12, BTN_W, 0.12, 0.12));
+    const r = BTN.left + Math.floor(i / 5) * BTN.colGap, u = BTN.top - (i % 5) * BTN.rowGap;
+    ui.blocks.push(i === 9 ? "Red Concrete" : "Blue Concrete");
+    ui.buttons.push(block(ui.blocks[i], r, u, 0.08, BTN.w, BTN.h, 0.08));
+    ui.labels.push(text(r, u));
   }
   return ok ? ui : null;
 }
@@ -1990,18 +2030,27 @@ function renderModel(id, menu, m) {
     if (!def) return;
     const s = MODEL_SHAPES[def.shape][i];
     const size = panelSize(menu, s[3], s[4], s[5]);
-    api.updateMeshEntity(e, "Box", { width: size[0], height: size[1], depth: size[2], diffuseColor: def.look[[0, 1, 2, 0][i]] });
-    const pos = panelPos(menu, -0.45 + s[0] * 0.8, -0.72 + s[1], 0.35 + s[2]);
-    api.setPosition(e, pos[0], pos[1], pos[2]);
+    reshapeMesh(e, "Box", { width: size[0], height: size[1], depth: size[2], diffuseColor: def.look[[0, 1, 2, 0][i]] });
+    const pos = panelPos(menu, -1.36 + s[0] * 0.9, 0.2 + s[1], 0.35 + s[2]);
+    placeMesh(e, pos);
   });
 }
 
-function tagInfo(text, color, bg) {
+// 幅 width (ブロック) に収まる文字サイズで名札を作る。半角は全角の0.55倍で数える
+function tagInfo(text, color, bg, width, maxPx) {
+  let len = 0;
+  for (const ch of text) len += ch.charCodeAt(0) < 256 ? 0.55 : 1;
+  const px = clamp(Math.floor(width / (Math.max(1, len) * CFG.menu.charW)), 10, maxPx);
   return {
-    backgroundColor: bg || "rgba(15, 18, 30, 0.75)",
-    content: [{ str: text, style: { color: color, fontSize: "14px" } }],
+    backgroundColor: bg || "rgba(0, 0, 0, 0)",
+    content: [{ str: text, style: { color: color, fontSize: px + "px", fontWeight: 700 } }],
     healthbar: { display: "never" },
   };
+}
+
+function statGauge(value, max) {
+  const n = clamp(Math.round(value / max * 8), 1, 8);
+  return "■".repeat(n) + "□".repeat(8 - n);
 }
 
 function renderMenu(id) {
@@ -2010,7 +2059,7 @@ function renderMenu(id) {
   const menu = p.menu, page = currentPage(p), m = selectedMob(p);
   if (menu.announce) {
     menu.announce = false;
-    tell(id, "--- " + page.title + " ---\n" + page.items.map(function (it, i) { return (i + 1) + ": " + it.label; }).join("\n") +
+    tell(id, "--- " + page.title + " ---\n" + page.items.map(function (it, i) { return (i + 1) + ": " + it.label + (it.desc ? " - " + it.desc : ""); }).join("\n") +
       "\n0: " + (menu.page === "home" ? "閉じる" : "戻る"), COL.info);
   }
   if (!menu.ui) {   // メッシュなし: チャットで現在の状態だけ伝える
@@ -2018,41 +2067,35 @@ function renderMenu(id) {
     return;
   }
   safe("renderMenu", function () {
-    const content = [{ str: page.title + "\n", style: { color: COL.gold, fontSize: "20px" } }];
+    const note = page.note.split("\n"), text = { title: [page.title, COL.gold], note0: [note[0], COL.info], note1: [note[1], COL.info] };
     if (m) {
-      const def = CFG.mobs[m.typeId], r = CFG.gacha.rarities[def.rarity];
-      content.push({ icon: "Caught Mob " + def.type.replace(/ /g, "_") + " Default", style: { fontSize: "30px" } });
-      content.push({ str: " " + mobTitle(m) + " [" + r.name + "]\n", style: { color: r.color, fontSize: "16px" } });
-      content.push({ str: "特性 " + CFG.traits[m.traitId].name + " / 必殺技 " + CFG.skills[m.skillId].name + "\n", style: { color: COL.white, fontSize: "14px" } });
+      const r = CFG.gacha.rarities[CFG.mobs[m.typeId].rarity], stats = getMobStats(m);
+      text.name = [mobTitle(m), r.color];
+      text.trait = ["[" + r.name + "] 特性 " + CFG.traits[m.traitId].name, COL.white];
+      text.skill = ["必殺技 " + CFG.skills[m.skillId].name, COL.white];
+      for (const k of STAT_KEYS) text[k] = [STAT_NAMES[k] + " " + stats[k] + " " + statGauge(stats[k], CFG.growth.barMax[k]), STAT_COLORS[k]];
     } else {
-      content.push({ str: "モブ未所持。中央のガチャで仲間を増やそう\n", style: { color: COL.white, fontSize: "14px" } });
+      text.name = ["モブ未所持", COL.white];
+      text.trait = ["中央のガチャで仲間にしよう", COL.white];
     }
-    content.push({ str: page.note, style: { color: COL.info, fontSize: "14px" } });
-    api.setOtherEntitySetting(id, menu.ui.info, "multilineTextBox", {
-      content: content, backgroundColor: "rgba(15, 18, 30, 0.85)", animateIn: false, visibleThroughWalls: true,
-    });
-
-    const stats = m ? getMobStats(m) : null;
-    STAT_KEYS.forEach(function (k, i) {
-      const e = menu.ui.bars[k];
-      const w = Math.max(0.05, BAR.width * (stats ? clamp(stats[k] / CFG.growth.barMax[k], 0, 1) : 0));
-      api.updateMeshEntity(e, "BloxdBlock", { blockName: MENU_BLOCKS[k], size: panelSize(menu, w, 0.1, 0.08) });
-      const pos = panelPos(menu, BAR.left + w / 2, BAR.top - i * BAR.gap, 0.1);
-      api.setPosition(e, pos[0], pos[1], pos[2]);
-      api.setOtherEntitySettings(id, e, {
-        canSee: !!stats, nameTagInfo: stats ? tagInfo(STAT_NAMES[k] + " " + stats[k], COL.white) : null,
-      });
-    });
+    for (const k in MENU_LINES) {
+      const t = text[k];
+      api.setOtherEntitySetting(id, menu.ui.lines[k], "nameTagInfo", t && t[0] ? tagInfo(t[0], t[1], null, MENU_LINES[k][2], MENU_LINES[k][3]) : BLANK_TAG);
+    }
     renderModel(id, menu, m);
 
     menu.ui.buttons.forEach(function (e, i) {
       const item = i === 9 ? { label: menu.page === "home" ? "閉じる" : "戻る" } : page.items[i];
+      const color = i === 9 ? "Red Concrete" : item && item.on ? "Green Concrete" : "Blue Concrete";     // 選択中は緑
+      if (menu.ui.blocks[i] !== color) {
+        menu.ui.blocks[i] = color;
+        api.updateMeshEntity(e, "BloxdBlock", { blockName: color, size: panelSize(menu, BTN.w, BTN.h, 0.08) });
+      }
       api.setOtherEntitySettings(id, e, item
-        ? {
-          canSee: true, interactable: true, interactionPrompt: item.label,
-          nameTagInfo: tagInfo((i === 9 ? 0 : i + 1) + " " + item.label, item.on ? COL.ok : COL.white, item.on ? "rgba(20, 70, 40, 0.85)" : null),
-        }
-        : { canSee: false, interactable: false, interactionPrompt: null, nameTagInfo: null });
+        ? { canSee: true, interactable: true, interactionPrompt: item.label }
+        : { canSee: false, interactable: false, interactionPrompt: null });
+      api.setOtherEntitySetting(id, menu.ui.labels[i], "nameTagInfo",
+        item ? tagInfo((i === 9 ? 0 : i + 1) + " " + item.label, COL.white, "rgba(0, 0, 0, 0.35)", BTN.w - 0.12, 28) : BLANK_TAG);
     });
   });
 }

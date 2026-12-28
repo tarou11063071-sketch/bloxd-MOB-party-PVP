@@ -170,7 +170,7 @@ function makeWorld() {
     const ctx = { api: w.api, console, Math };
     w.g = vm.createContext(ctx);
     w.g.seededRandom = seededRandom; vm.runInContext("Math.random = seededRandom; delete globalThis.seededRandom;", w.g);
-    vm.runInContext(src + "\n;globalThis.T={CFG,PL,MESH,FIX,MODE_HANDLERS,PLANS,COMMANDS,UNITS,DUEL,CFG_B:CFG.battle,planner,getMobStats,getParty,registerMode,grantMob,rollRarity,rollMob,currentEvent,newData,packData,unpackData,findMob,doGacha,openMenu,pressMenu,givePlayerGear,toWorld,areaAt,PAGES,levelCost,addCoins,limitBreak,savePlayer,toLobby,useSkill,updateRank,getRank,skillDamage,soloWaveList,xpNeed,giveMobXp,hostilesOf,SKILL_FX};", ctx);
+    vm.runInContext(src + "\n;globalThis.T={CFG,PL,MESH,LABELS,CFG_M:CFG.menu,FIX,MODE_HANDLERS,PLANS,COMMANDS,UNITS,DUEL,CFG_B:CFG.battle,planner,getMobStats,getParty,registerMode,grantMob,rollRarity,rollMob,currentEvent,newData,packData,unpackData,findMob,doGacha,openMenu,renderMenu,pressMenu,givePlayerGear,toWorld,areaAt,PAGES,levelCost,addCoins,limitBreak,savePlayer,toLobby,useSkill,updateRank,getRank,skillDamage,soloWaveList,xpNeed,giveMobXp,hostilesOf,SKILL_FX};", ctx);
     w.T = ctx.T; return w;
   };
   // 本家AIの代わり: 指示された相手へ歩き、近ければ「本家の攻撃」も試みる (二重ダメージ防止の確認用)
@@ -365,12 +365,16 @@ const tests = {
     const mine = () => Object.keys(T.MESH).filter((e) => T.MESH[e] === "menu:" + a);
     w.say(a, "!menu"); assert(mine().length > 0); w.say(a, "1"); assert.strictEqual(P.menu.page, "home"); w.say(a, "8"); assert.strictEqual(w.shopOpen.at(-1), "mpp_gear"); w.say(a, "0"); assert.strictEqual(mine().length, 0);
     for (const k in T.CFG.mobs) T.grantMob(a, k); P.d.coins = 1e7;
-    w.players[a].held = 8; w.click(a); const ids = mine(); assert.strictEqual(ids.length, 22);
+    w.players[a].held = 8; w.click(a); const ids = mine(); assert.strictEqual(ids.length, 35);
     const c = w.join("c");
     for (const e of ids) { assert.strictEqual(w.mesh[e].per[b].canSee, false); assert.strictEqual(w.mesh[e].per[c].canSee, false); assert(!w.mesh[e].per[b].interactable); }
     assert(ids.filter((e) => w.mesh[e].per[a].canSee).length > 15);
     // パネルは正面にあり、全メッシュが 1.5〜6 の距離
     for (const e of ids) { const q = w.mesh[e].pos, o = w.players[a].pos, dist = Math.hypot(q[0] - o[0], q[1] - o[1] - 1.6, q[2] - o[2]); assert(dist > 1.5 && dist < 6, "dist " + dist); assert((q[2] - o[2]) * w.players[a].dir[2] > 0); }
+    // 実機で測った「メッシュは下端基準、文字は下端+0.55」の規則で、文字がボタンの中央に重なり、はみ出さないこと
+    const U = P.menu.ui, up = (e) => w.mesh[e].pos[1], hh = (e) => w.mesh[e].opts.size[1];
+    U.buttons.forEach((e, i) => { assert(Math.abs(up(e) + hh(e) / 2 - (up(U.labels[i]) + 0.55)) < 0.09, "文字とボタンのずれ"); if (i % 5) assert(up(e) + hh(e) < up(U.buttons[i - 1]), "ボタンの重なり"); });
+    const board = ids.find((e) => w.mesh[e].opts.blockName === "Black Concrete"); for (const e of U.buttons.concat(U.labels, Object.values(U.lines))) { const y = up(e) + (w.mesh[e].opts.size ? 0 : 0.55); assert(y > up(board) && y < up(board) + hh(board), "板の外"); }
     const btn = (n) => w.click(a, P.menu.ui.buttons[n === 0 ? 9 : n - 1]);
     btn(3); assert.strictEqual(P.menu.page, "level"); const m = () => T.findMob(P.d, P.sel);
     btn(1); assert.strictEqual(m().lv, 2); assert.strictEqual(m().statPoints, 7); btn(2); assert.strictEqual(m().lv, 12); btn(3); assert.strictEqual(m().lv, 100); assert.strictEqual(m().statPoints, 203); btn(1); assert.strictEqual(m().lv, 100);
@@ -386,6 +390,12 @@ const tests = {
     w.say(a, "!menu"); w.leave(a); assert.strictEqual(Object.keys(T.MESH).length, 0); assert.strictEqual(Object.keys(w.mesh).length, 0);
     // 削除に失敗しても次の巡回で必ず消える
     w.say(b, "!menu"); w.failDelete = true; w.leave(b); assert(Object.keys(w.mesh).length > 0); w.failDelete = false; w.tick(20); assert.strictEqual(Object.keys(w.mesh).length, 0); w.noErrors();
+  },
+
+  "メニュー: 開いている間は本人だけ看板の文字を消し、閉じると戻す": () => {
+    const w = arena(["a", "b"]), [a, b] = w.ids, T = w.T, tag = (id, e) => w.mesh[e].per[id].nameTagInfo.content[0].str, L = Object.keys(T.LABELS); assert(L.length > 8);
+    const before = L.map((e) => tag(a, e)); w.say(a, "!menu"); for (const e of L) { assert.strictEqual(tag(a, e), " "); assert.notStrictEqual(tag(b, e), " "); }
+    w.d(b).kills = 5; T.updateRank(b); for (const e in T.LABELS) assert.strictEqual(tag(a, e), " ", "開いている間に更新された看板"); w.say(a, "!close"); for (const e in T.LABELS) assert.notStrictEqual(tag(a, e), " "); assert.strictEqual(tag(a, L[0]), before[0]); w.noErrors();
   },
 
   "メニュー: 40人同時でもメッシュ上限を超えず、あふれた人はチャット操作": () => {
@@ -589,6 +599,15 @@ Object.assign(tests, {
     console.log("    1tick平均 " + ((Date.now() - t0) / 2400).toFixed(2) + "ms (模擬環境込み), モブ最大 " + w.maxMobs + "体, メッシュ最大 " + w.maxMesh + "個, 撃破 " + w.ids.reduce((s, id) => s + w.d(id).kills, 0)); w.ids.forEach((id) => w.say(id, "!lobby")); assert.strictEqual(Object.keys(w.mobs).length, 0); w.consistent(); w.noErrors();
   },
 });
+
+// メニューの見た目を確認するための座標を書き出す: DUMP=ファイル名 ONLY=なし node test/sim.js ...
+if (process.env.DUMP) {
+  const w = arena(["a"]), [a] = w.ids, T = w.T, out = {}; for (const k in T.CFG.mobs) T.grantMob(a, k); w.say(a, "!menu");
+  for (const page of Object.keys(T.PAGES)) { T.PL[a].menu.page = "home"; T.PL[a].menu.page = page; T.pressMenu(a, 99); T.renderMenu(a); out[page] = Object.keys(T.MESH).filter((e) => T.MESH[e] === "menu:" + a).map((e) => ({ type: w.mesh[e].type, opts: w.mesh[e].opts, pos: w.mesh[e].pos, see: { ...w.mesh[e].per[a] } })).map((x) => JSON.parse(JSON.stringify(x))); }
+  out.eye = w.players[a].pos; out.f = T.PL[a].menu.f;
+  out.machine = Object.keys(T.MESH).filter((e) => T.MESH[e] === "fixture" && Math.abs(w.mesh[e].pos[0]) < 7 && Math.abs(w.mesh[e].pos[2]) < 3).map((e) => ({ type: w.mesh[e].type, opts: w.mesh[e].opts, pos: w.mesh[e].pos }));
+  require("fs").writeFileSync(process.env.DUMP, JSON.stringify(out));
+}
 
 let bad = 0;
 for (const name in tests) {

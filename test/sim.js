@@ -44,7 +44,7 @@ function makeWorld() {
   const setting = (viewer, e, k, v) => {
     assert(SETTINGS.has(k), "unknown entity setting " + k);
     if (k === "nameTagInfo" && v && w.rejectTag && v.content[0].str === w.rejectTag) throw new Error("rejected");
-    if (k === "nameTagInfo" && v) { for (const c of v.content) if (c.style) assert(!("fontWeight" in c.style), "名札の太さ指定は使わない"); textOk(v.content); textOk(v.subtitle || []); }
+    if (k === "nameTagInfo" && v) { for (const c of v.content) if (c.style) assert(!("fontWeight" in c.style), "名札の太さ指定は使わない"); for (const c of v.content) if (c.str) assert(/^(#|rgb)/.test(c.style.color), "文字色がない " + c.str); textOk(v.content); textOk(v.subtitle || []); }
     if (k === "multilineTextBox" && v) textOk(v.content);
     if (k === "interactionPrompt" && v) textOk(v);
     if (k === "lobbyLeaderboardValues") for (const c in v) assert(P(e).opts.lobbyLeaderboardInfo[c], "column " + c);
@@ -116,7 +116,9 @@ function makeWorld() {
     getPlayerIds: () => Object.keys(w.players), playerIsInGame: (id) => !!w.players[id],
     getEntityName: (id) => P(id).name, getPlayerDbId: (id) => "db_" + P(id).name,
     getPosition: (id) => E(id).pos.slice(), setPosition: (id, x, y, z) => { [x, y, z].forEach((n) => assert(Number.isFinite(n))); E(id).pos = [x, y, z]; },
-    setVelocity: () => {}, setCameraDirection: (id, d) => { P(id).dir = d; }, setEntityRotation: (id) => { E(id); },
+    setVelocity: () => {}, setCameraDirection: (id, d) => { P(id).dir = d; }, setEntityRotation: (id, x, y, z) => { E(id); assert([x, y, z].every(Number.isFinite)); E(id).rot = y; },
+    animateEntity: (id, a) => { L(id); if (w.noNodes) throw new Error("no such node"); for (const k in a.nodeAnimations) { assert(/^(TorsoNode|HeadMesh|Arm(Right|Left)Mesh|Leg(Right|Left)Mesh)$/.test(k)); assert(a.nodeAnimations[k].timeline.every((f) => f.timeFraction >= 0 && f.timeFraction <= 1)); } w.poses = (w.poses || 0) + 1; },
+    getShieldAmount: (id) => L(id).shield || 0, setShieldAmount: (id, n) => { assert(Number.isInteger(n) && n >= 0); L(id).shield = n; },
     getPlayerFacingInfo: (id) => ({ dir: P(id).dir }), isPlayerCrouching: (id) => !!P(id).crouch,
     getHeldItem: (id) => P(id).slots[P(id).held] || null,
     getAuraInfo: (id) => ({ level: Math.floor((P(id).aura || 0) / 100), totalAura: P(id).aura || 0, auraPerLevel: 100 }),
@@ -134,7 +136,7 @@ function makeWorld() {
     sendMessage: (id, t) => { P(id); textOk(t); w.chat.push([id, [].concat(t).map((x) => x.str || x).join("")]); },
     broadcastMessage: (t) => { textOk(t); w.chat.push(["*", t]); }, sendOverShopInfo: (id, t) => textOk(t),
     playSound: (id, n) => { P(id); soundOk(n); }, broadcastSound: (n) => soundOk(n),
-    playParticleEffect: (o) => { assert(PARTICLES.has(o.texture)); assert(o.pos1.every(Number.isFinite)); w.particles = (w.particles || 0) + 1; },
+    playParticleEffect: (o) => { assert(o.presetId ? PARTICLES.has(o.presetId) : PARTICLES.has(o.texture), o.presetId || o.texture); assert(o.pos1.every(Number.isFinite)); w.particles = (w.particles || 0) + 1; },
     attemptCreateMeshEntity: (type, o, name) => {
       if (Object.keys(w.mesh).length >= 400) return null;
       meshOpts(type, o); textOk(name || "");
@@ -180,7 +182,7 @@ function makeWorld() {
     const ctx = { api: w.api, console, Math };
     w.g = vm.createContext(ctx);
     w.g.seededRandom = seededRandom; vm.runInContext("Math.random = seededRandom; delete globalThis.seededRandom;", w.g);
-    vm.runInContext(src + "\n;globalThis.T={CFG,PL,MESH,MODELS,LABELS,ROOMS,roomPlayers,ownedMoves,moveDef,moveType,building:()=>!!BUILD,CFG_M:CFG.menu,FIX,MODE_HANDLERS,PLANS,COMMANDS,UNITS,DUEL,CFG_B:CFG.battle,planner,getMobStats,getParty,registerMode,grantMob,rollRarity,rollMob,currentEvent,newData,packData,unpackData,findMob,doGacha,openMenu,renderMenu,mobPower,countKill,pressMenu,givePlayerGear,toWorld,areaAt,PAGES,levelCost,addCoins,limitBreak,savePlayer,toLobby,useSkill,updateRank,getRank,skillDamage,soloWaveList,xpNeed,giveMobXp,hostilesOf,SKILL_FX};", ctx);
+    vm.runInContext(src + "\n;globalThis.T={CFG,PL,MESH,SCENE,SELF_AREA,ELEMENTS,SHAPES,ACTS,baseStats,moveText,mainAttack,startDemo,TIMERS,MODELS,LABELS,ROOMS,roomPlayers,ownedMoves,moveDef,moveType,building:()=>!!BUILD,CFG_M:CFG.menu,FIX,MODE_HANDLERS,PLANS,COMMANDS,UNITS,DUEL,CFG_B:CFG.battle,planner,getMobStats,getParty,registerMode,grantMob,rollRarity,rollMob,currentEvent,newData,packData,unpackData,findMob,doGacha,openMenu,renderMenu,mobPower,countKill,pressMenu,givePlayerGear,toWorld,areaAt,PAGES,levelCost,addCoins,limitBreak,savePlayer,toLobby,useSkill,updateRank,getRank,skillDamage,rawDamage,soloWaveList,xpNeed,giveMobXp,hostilesOf,SKILL_FX};", ctx);
     w.T = ctx.T; w.T.CFG.menu.jobsPerTick = w.menuJobs || 999; w.T.CFG.build.auto = !!w.autoBuild; w.T.CFG.gacha.moveShare = w.moveShare || 0; if (!w.slowBuild) w.T.CFG.build.restTicks = 2; return w;
   };
   // 本家AIの代わり: 指示された相手へ歩き、近ければ「本家の攻撃」も試みる (二重ダメージ防止の確認用)
@@ -321,38 +323,102 @@ const tests = {
     w.tick(120); assert(T.PL[late], "止まっている間に来た人も準備される"); assert.strictEqual(w.d(late).coins, 4322, "データを失わない"); assert.strictEqual(T.areaAt(w.players[late].pos), "lobby"); assert(!T.PL[b]); const nb = w.join("b"); assert.strictEqual(w.d(nb).coins, 778, "停止中に抜けた人の進行も残る"); w.tick(40); assert.strictEqual(JSON.parse(w.db.b.mpp_data_v1).coins, 778); w.say(a, "!lobby"); assert.strictEqual(T.PL[a].mode, null); w.tick(120); assert.strictEqual(Object.keys(w.mobs).length, 0); w.consistent(); w.noErrors();
   },
 
-  "技: 18種が発動し、敵だけに効き、味方だけを助ける": () => {
-    const w = arena(["a", "b"]), [a, b] = w.ids, T = w.T, m = w.d(a).mobs[0]; w.native = false; T.CFG.battle.attackMs = 1e9; const info = [];
-    for (const k in T.CFG.moves) {
-      const mv = T.CFG.moves[k]; for (const id of w.ids) w.say(id, "!lobby"); m.moves = [k, null, null]; m.traitId = "vampire"; w.d(a).moves[k] = 1; w.now += 3000; for (const id of w.ids) w.say(id, "!play 1"); w.tick(20);
-      w.players[a].pos = [100, 81, 12]; w.players[b].pos = [102, 81, 12]; w.tick(44); w.b(a).safeUntil = 0; w.b(b).safeUntil = 0; const u = w.allies(a)[0];
-      for (const id of w.ids) w.players[id].hp = 60; w.mobs[u.id].hp = 20; w.effects.length = 0; w.impulses = []; u.nextAtk = 1e15; w.mobs[u.id].pos = [101, 81, 12]; const x = w.b(a).party[0].moves[0]; x.cdUntil = 0; w.b(a).boostUntil = 0; w.b(a).party[0].moveAt = 0; w.b(a).party[0].lastMove = "";
-      w.tick(12); assert.strictEqual(w.b(a).party[0].lastMove, mv.name, k + " が出ない"); assert(w.hud(a).includes(mv.name)); w.tick(100); const hurt = 60 - w.players[b].hp;
-      if (mv.type === "attack") { assert(hurt > 0 && hurt <= 30, k + " " + hurt); info.push(mv.name + hurt); } else assert.strictEqual(hurt, 0, k);
-      if (mv.healFrac) assert(w.players[a].hp > 60 && w.mobs[u.id].hp > 20, k); if (mv.push) assert(w.impulses.includes(b) && !w.impulses.includes(a), k); if (mv.slowMs || k === "vine") assert(w.effects.some((e) => e[0] === b && e[1] === "Slowness"), k);
-      if (k === "wind") assert(w.effects.some((e) => e[0] === a && e[1] === "Speed")); if (k === "fight") assert(w.effects.some((e) => e[0] === a && e[1] === "Damage"));
-      assert(!w.effects.some((e) => e[0] === a && e[1] === "Slowness")); assert(x.cdUntil > w.now);
+  "技: 200種。名前も動きも重ならず、敵だけに効き、味方だけを助け、跡が残らない": () => {
+    const w = arena(["a", "b"]), [a, b] = w.ids, T = w.T, M = T.CFG.moves, keys = Object.keys(M); w.native = false; T.CFG.battle.attackMs = 1e9; assert.strictEqual(keys.length, 200);
+    const count = {}; for (const k of keys) { const q = M[k], n = q.type; count[n] = (count[n] || 0) + 1; assert(T.ELEMENTS[q.el] && T.SHAPES[q.shape] && T.ACTS[q.act] && T.CFG.gacha.rarities[q.rarity], k); assert(T.moveText(k).every((x) => x && !/NaN|undefined/.test(x)), k); }
+    for (const q in T.SHAPES) assert(keys.some((k) => M[k].shape === q), "使われていない形 " + q); for (const q in T.ACTS) assert(keys.some((k) => M[k].act === q)); assert.strictEqual(new Set(keys.map((k) => M[k].name)).size, 200); console.log("    " + JSON.stringify(count) + " 形" + Object.keys(T.SHAPES).length + " 動き" + Object.keys(T.ACTS).length);
+    for (const id of w.ids) w.say(id, "!play 1"); w.tick(70); const u = w.allies(a)[0], u2 = w.allies(b)[0], ba = w.b(a), bb = w.b(b), s = ba.party[0], mob = w.mobs[u.id], looks = {}, dmg = {}, long = []; let peak = 0;
+    const fx = () => Object.keys(T.MESH).filter((e) => T.MESH[e] === "fx:" + a);
+    for (const k of keys) {
+      const q = M[k]; w.players[a].pos = [100, 81, 12]; w.players[b].pos = [104, 81, 12]; mob.pos = [102, 81, 12]; w.mobs[u2.id].pos = [106.5, 81, 12]; w.mobs[u2.id].ai = null; u2.actUntil = 1e15; w.players[a].hp = 50; w.players[b].hp = 95; mob.hp = 20; w.mobs[u2.id].hp = 95; w.players[a].shield = 0; u.nextAtk = u2.nextAtk = 1e15;
+      for (const x of [ba, bb]) { x.focus = null; x.up = {}; x.down = {}; x.safeUntil = 0; x.boostUntil = 0; } u.down = {}; u2.down = {}; u.slowUntil = u.stunUntil = u2.slowUntil = u2.stunUntil = 0; w.effects.length = 0; w.impulses = []; w.hits = []; bb.party[0].moves = []; s.cdUntil = w.now + 10000; s.moves = [{ key: k, mul: 1, cdUntil: 0 }]; s.moveAt = 0; s.lastMove = ""; const cd0 = s.cdUntil, o0 = { ...w.players[a].opts };
+      let t = 0; const track = [], body = new Set(), seen = new Set(); let tag = "", most = 0, last = 0;
+      for (; t < 170; t++) { w.tick(1); if (s.lastMove && !tag) { s.moves[0].cdUntil = 1e15; tag = JSON.stringify(w.mobs[u.id].all.nameTagInfo.subtitle || ""); } if (t < 50) { body.add([mob.pos.map((n) => n.toFixed(1)), (mob.scale || 1).toFixed(1), (mob.rot || 0).toFixed(1)].join()); } const now = fx(); most = Math.max(most, now.length); if (now.length) last = t; for (const e of now) { seen.add(e); if (t < 60) track.push(t + w.mesh[e].opts.blockName + w.mesh[e].pos.map((n) => n.toFixed(1))); } if (t > 30 && !now.length && !T.SCENE.length && t > 45 && !q.burn && !q.hot) break; }
+      assert.strictEqual(s.lastMove, q.name, k + " が出ない"); assert(tag.includes(q.name), k + " 技名の表示"); assert(seen.size >= 5, k + " 部品が少ない " + seen.size); assert(most <= T.CFG.fx.perPlayer, k + " " + most); peak = Math.max(peak, most); assert(body.size >= 6, k + " 体が動かない " + body.size); assert(last < 90, k + " 長すぎる " + last);
+      assert.strictEqual(fx().length, 0, k + " の跡"); assert.strictEqual(T.SCENE.length, 0, k); assert(Math.abs((mob.scale || 1) - 1) < 0.001, k + " 大きさが戻らない " + mob.scale); assert(mob.pos[1] < 81.2, k + " 浮いたまま"); assert(w.now >= u.actUntil);
+      const look = track.join("|") + [...body].join("|"); assert(!looks[look], k + " と " + looks[look] + " が同じ"); looks[look] = k; long.push(last);
+      const hurt = 95 - w.players[b].hp, hurt2 = 95 - w.mobs[u2.id].hp, on = (id, n) => w.effects.some((e) => e[0] === id && e[1] === n); assert(!w.hits.some((h) => h[1] === a || h[1] === u.id), k + " 味方に当たった"); assert(hurt <= 30, k + " " + hurt);
+      if (q.power) { assert(hurt > 0, k + " 当たらない"); (dmg[q.rarity] = dmg[q.rarity] || []).push(hurt); if (q.r >= 3 && !(q.type === "phys" && w.mobs[u2.id].pos && T.SELF_AREA.includes(q.act))) assert(hurt2 > 0, k + " 範囲"); } else assert.strictEqual(hurt + hurt2, 0, k);
+      if (q.push || q.lift || q.pull) assert(w.impulses.includes(b) && !w.impulses.includes(a) && !w.impulses.includes(u.id), k); if (q.slow || q.stun) assert(on(b, "Slowness") && !on(a, "Slowness"), k); if (q.blind) assert(on(b, "Blindness"), k); if (q.seal) assert(bb.party[0].moveAt > 0, k);
+      if (q.type === "hinder") assert(Object.keys(bb.down).length || on(b, "Slowness") || on(b, "Blindness") || q.seal, k); assert.strictEqual(!!bb.down.weak, !!q.weak, k); assert.strictEqual(!!bb.down.soft, !!q.soft, k); assert(!ba.down.weak && !ba.down.soft);
+      if (q.heal || q.hot) assert(w.players[a].hp > 50 && mob.hp > 20, k + " 回復"); if (q.drain) assert(w.players[a].hp > 50, k); for (const n of ["atk", "spa", "def", "spd"]) assert.strictEqual(!!ba.up[n], !!q[n], k + " " + n); if (q.spd) assert(on(a, "Speed"), k); if (q.jump) assert(on(a, "Jump Boost"), k); if (q.shield) assert.strictEqual(w.players[a].shield, q.shield); if (q.cdr) assert.strictEqual(s.cdUntil, cd0 - q.cdr); assert(!Object.keys(bb.up).length);
     }
-    console.log("    Lv1オオカミの技の対人ダメージ: " + info.join(", "));
-    // バリアは主人の被ダメージ倍率を下げ、時間で戻る
-    for (const id of w.ids) w.say(id, "!lobby"); m.moves = ["guard", null, null]; for (const id of w.ids) w.say(id, "!play 1"); const base = w.players[a].opts.receivingDamageMultiplier; w.b(a).party[0].moves[0].cdUntil = 1e15; w.tick(64); w.mobs[w.allies(a)[0].id].pos = [101, 81, 12]; w.players[a].pos = [100, 81, 12]; w.players[b].pos = [102, 81, 12]; w.b(a).party[0].moves[0].cdUntil = 0; w.b(a).party[0].moveAt = 0; w.tick(8);
-    assert(Math.abs(w.players[a].opts.receivingDamageMultiplier - base * 0.75) < 1e-9); w.tick(90); assert(Math.abs(w.players[a].opts.receivingDamageMultiplier - base) < 1e-9);
-    // 最大まで育てても人への1回は上限まで
-    m.lv = 100; m.stars = 5; m.moves = ["giga", null, null]; w.d(a).moves.giga = 5; for (const id of w.ids) w.say(id, "!lobby"); for (const id of w.ids) w.say(id, "!play 1"); w.tick(64); w.players[a].pos = [100, 81, 12]; w.players[b].pos = [102, 81, 12]; { const u = w.allies(a)[0]; u.nextAtk = 1e15; w.tick(4); w.mobs[u.id].pos = [101, 81, 12]; } w.players[b].hp = 90; w.b(b).safeUntil = 0; w.b(a).party[0].moves[0].cdUntil = 0; w.b(a).party[0].moveAt = 0; w.tick(8); assert.strictEqual(w.players[b].hp, 60);
+    for (const r in dmg) console.log("    Lv1オオカミの技の対人ダメージ " + r + ": " + Math.min(...dmg[r]) + "〜" + Math.max(...dmg[r]) + " 平均" + (dmg[r].reduce((x, y) => x + y) / dmg[r].length).toFixed(1)); console.log("    演出の長さ 平均" + (long.reduce((x, y) => x + y) / 200 / 20).toFixed(1) + "秒 最長" + (Math.max(...long) / 20).toFixed(1) + "秒, 同時の部品は最大 " + peak); assert(w.poses > 20);
     for (const id of w.ids) w.say(id, "!lobby"); w.tick(20); w.consistent(); w.noErrors();
+  },
+
+  "技: 強化と弱体は時間で戻り、上限、空ぶり、退出、部位なしのモブ、メッシュ不足でも正しく動く": () => {
+    const w = arena(["a", "b"]), [a, b] = w.ids, T = w.T, P = w.players; w.native = false; T.CFG.battle.attackMs = 1e9; for (const id of w.ids) w.say(id, "!play 1"); w.tick(70); const s = () => w.b(a).party[0], u = () => w.allies(a)[0], opt = (id, k) => P[id].opts[k];
+    const cast = (k, mul) => { w.tick(1); P[a].pos = [100, 81, 12]; P[b].pos = [104, 81, 12]; w.mobs[u().id].pos = [102, 81, 12]; for (const v of w.allies(b)) w.mobs[v.id].pos = [104, 81, 20]; w.b(b).party[0].moves = []; u().nextAtk = 1e15; u().actUntil = 0; w.b(a).safeUntil = w.b(b).safeUntil = 0; s().moves = [{ key: k, mul: mul || 1, cdUntil: 0 }]; s().moveAt = 0; s().lastMove = ""; let n = 0; while (!s().lastMove && n++ < 12) w.tick(1); assert.strictEqual(s().lastMove, T.CFG.moves[k].name, k); };
+    const take = opt(a, "receivingDamageMultiplier"), deal = opt(a, "dealingDamageMultiplier"), near = (x, y) => assert(Math.abs(x - y) < 1e-9, x + " " + y);
+    P[a].hp = 90; cast("guard"); w.tick(20); near(opt(a, "receivingDamageMultiplier"), take * 0.75); assert(/上昇中: 防御/.test(w.hud(a))); w.tick(90); near(opt(a, "receivingDamageMultiplier"), take); assert(!/上昇中/.test(w.hud(a)));
+    cast("cheer"); w.tick(20); near(opt(a, "dealingDamageMultiplier"), deal * 1.3); w.tick(130); near(opt(a, "dealingDamageMultiplier"), deal);
+    const dealB = opt(b, "dealingDamageMultiplier"), takeB = opt(b, "receivingDamageMultiplier"); cast("curse"); w.tick(20); near(opt(b, "dealingDamageMultiplier"), dealB * 0.75); near(opt(b, "receivingDamageMultiplier"), takeB * 1.25); assert(/低下中: 攻撃 防御/.test(w.hud(b))); w.tick(90); near(opt(b, "dealingDamageMultiplier"), dealB); near(opt(b, "receivingDamageMultiplier"), takeB);
+    // 足の速さは、遅くする効果が切れたら戻る。速くする技は相棒にもかかる
+    const v = w.allies(b)[0], sp = () => w.mobs[v.id].set.runningSpeedMultiplier, n0 = sp(); { w.b(b).party[0].moves = []; P[b].pos = [104, 81, 12]; cast("abyss"); w.mobs[v.id].pos = [104, 81, 13]; w.tick(20); assert(sp() < n0 * 0.1, "動きを止める"); w.tick(60); assert.strictEqual(sp(), n0); } const m0 = w.mobs[u().id].set.runningSpeedMultiplier; cast("hayate"); w.tick(20); near(w.mobs[u().id].set.runningSpeedMultiplier, Math.round(m0 * 1500) / 1000); w.tick(140); near(w.mobs[u().id].set.runningSpeedMultiplier, m0);
+    // 触れて戦う技は、当たる前に離れれば当たらない。範囲技は落ちる場所から動けば避けられる
+    P[b].hp = 90; for (const k of ["mallet", "meteor"]) { cast(k); P[b].pos = [125, 81, 12]; w.tick(60); assert.strictEqual(P[b].hp, 90, k + " 避けられる"); }
+    // 最大まで育てても、人への1回は上限まで
+    const m = w.d(a).mobs[0]; m.lv = 100; m.stars = 5; for (const id of w.ids) w.say(id, "!lobby"); for (const id of w.ids) w.say(id, "!play 1"); w.tick(70); for (const k of ["giga", "nova", "senbon", "burn"]) { P[b].hp = 95; w.b(b).hitAt = 0; w.now += 3000; cast(k, 1.4); w.tick(110); assert(P[b].hp >= 65, k + " " + P[b].hp); }
+    assert.strictEqual(P[b].hp, 65);
+    // 技の途中で帰る、倒れる、抜ける
+    for (const end of [() => w.say(a, "!lobby"), () => w.damage(b, a, 9999), () => { P[a].hp = 100; w.leave(a); }]) { if (!T.PL[a].mode) w.say(a, "!play 1"); w.tick(90); w.players[a].hp = 90; cast("prism"); w.tick(14); assert(Object.values(T.MESH).some((g) => g === "fx:" + a)); end(); w.tick(3); assert(!Object.values(T.MESH).some((g) => g === "fx:" + a)); assert.strictEqual(T.SCENE.length, 0); }
+    w.consistent(); w.noErrors();
+    // 部位のないモブでは体の部位の動きだけをやめる。記録も残さない
+    { const w = arena(["a"]), [a] = w.ids; w.noNodes = true; w.say(a, "!try まっすぐレーザー"); w.tick(120); w.say(a, "!try らいこうざんまい"); w.tick(120); w.noErrors(); }
+    // 1tickに少ししか動かせなくても、全部の部品が順番に動き、時間どおりに片付く
+    { const w = arena(["a"]), [a] = w.ids, T = w.T; let left = 0; w.nearInterrupt = () => left-- <= 0; w.say(a, "!try とりでのまもり"); const moved = {}; for (let i = 0; i < 70; i++) { left = 4; w.tick(1); for (const e in T.MESH) if (T.MESH[e] === "demo:" + a) (moved[e] = moved[e] || new Set()).add(w.mesh[e].pos.join()); } assert(Object.keys(moved).length >= 15); assert(Object.values(moved).every((x) => x.size > 3), "止まったままの部品"); w.nearInterrupt = null; w.tick(60); assert(!Object.values(T.MESH).some((g) => g.startsWith("demo:"))); w.noErrors(); }
+    // メッシュに空きがなくても、粒子だけで効果は出る
+    { const w = arena(["a", "b"]), [a, b] = w.ids, T = w.T; w.native = false; T.CFG.battle.attackMs = 1e9; T.CFG.fx.maxTotal = 0; for (const id of w.ids) { w.say(id, "!play 1"); } w.tick(70); w.players[a].pos = [100, 81, 12]; w.players[b].pos = [104, 81, 12]; w.mobs[w.allies(a)[0].id].pos = [102, 81, 12]; const s = w.b(a).party[0], p0 = w.particles; w.players[b].hp = 95; s.moves = [{ key: "beam_", mul: 1, cdUntil: 0 }]; s.moves[0].key = "ray"; s.moveAt = 0; w.tick(40); assert(w.players[b].hp < 95); assert(w.particles > p0 + 10); assert(!Object.values(T.MESH).some((g) => g.startsWith("fx:"))); w.noErrors(); }
+  },
+
+  "技の実演: 本人にだけ見え、ダメージがなく、終わると元の画面に戻り、途中でやめても残らない": () => {
+    const w = arena(["a", "b"]), [a, b] = w.ids, T = w.T, P = T.PL[a]; for (const k in T.CFG.moves) P.d.moves[k] = 1; const mine = () => Object.keys(T.MESH).filter((e) => T.MESH[e] === "demo:" + a), clean = () => { assert(!P.demo); assert.strictEqual(mine().length, 0); assert.strictEqual(Object.values(T.MODELS).filter((x) => x === a).length, P.menu ? 1 : 0); };
+    w.say(a, "!menu"); w.tick(2); P.menu.page = "movedetail"; Object.assign(P.menu, { move: "meteor", moveType: "spec", slot: 2, scroll: 1 }); T.renderMenu(a); w.tick(2); w.click(a, P.menu.ui.buttons[0]); assert(P.demo && !P.menu); assert.strictEqual(mine().length, 2);
+    const c0 = w.effects.length, h = (w.hits || []).length; let n = 0, most = 0; while (P.demo && n++ < 200) { w.tick(1); most = Math.max(most, mine().length); for (const e of mine()) { assert.strictEqual(w.mesh[e].per[b].canSee, false); assert.strictEqual(w.mesh[e].per[a].canSee, true); } if (n === 5) { const c = w.join("c"); for (const e of mine()) assert.strictEqual(w.mesh[e].per[c].canSee, false); for (const e in T.MODELS) assert.strictEqual(w.mobs[e].per[c].canSee, false); } }
+    assert(most > 5); assert.strictEqual(w.effects.length, c0); assert.strictEqual((w.hits || []).length, h); assert(P.menu); assert.deepStrictEqual([P.menu.page, P.menu.move, P.menu.slot, P.menu.scroll], ["movedetail", "meteor", 2, 1]); w.tick(5); clean(); w.say(a, "!close");
+    for (const k of Object.keys(T.CFG.moves).filter((x, i) => i % 7 === 0)) { w.say(a, "!try " + T.CFG.moves[k].name); assert(P.demo, k); let i = 0; while (P.demo && i++ < 200) w.tick(1); assert(i < 180, k + " " + i); clean(); assert(!P.menu); }
+    w.say(a, "!try meteor"); w.tick(30); w.say(a, "!menu"); w.tick(3); assert(P.menu); clean(); w.say(a, "!close"); w.say(a, "!try meteor"); w.tick(30); w.say(a, "!play 1"); clean(); w.say(a, "!try meteor"); assert(!P.demo, "出撃中は使えない"); w.say(a, "!lobby"); w.say(a, "!try meteor"); w.tick(30); w.leave(a); w.tick(20); assert(!Object.values(T.MESH).some((g) => g.startsWith("demo:"))); assert(!Object.values(T.MODELS).includes(a));
+    w.say(b, "!try なにそれ"); assert(/!try 技名/.test(w.chat.at(-1)[1])); w.say(b, "!allmoves"); assert.strictEqual(Object.keys(T.PL[b].d.moves).length, 5, "管理者だけ"); w.noErrors();
+  },
+
+  "能力値: 物攻と特攻、レベルで伸びる基礎値、基礎値からの配分、前のセーブの引き継ぎ": () => {
+    const w = arena(["a"], ["skeleton"]), [a] = w.ids, T = w.T, P = T.PL[a], m = () => T.findMob(P.d, P.sel), one = (lv, st) => T.getMobStats({ ...m(), lv, stats: { hp: 0, atk: 0, spa: 0, def: 0, spd: 0, ...st } });
+    for (const k in T.CFG.mobs) assert(T.CFG.mobs[k].base.spa > 0); m().traitId = "ironwall"; for (const k of ["hp", "atk", "spa", "def", "spd"]) { assert(one(100)[k] > one(1)[k], k); assert(one(1, { [k]: 40 })[k] > one(1)[k], k); assert(one(1, { [k]: -40 })[k] < one(1)[k] && one(1, { [k]: -40 })[k] > one(1)[k] * 0.5, k); }
+    // 物理技は物攻、特殊技は特攻だけで変わる
+    const hit = (k, st) => T.rawDamage(one(50, st), T.CFG.moves[k], false); assert(hit("push", { atk: 50 }) > hit("push")); assert.strictEqual(hit("push", { spa: 50 }), hit("push")); assert(hit("ray", { spa: 50 }) > hit("ray")); assert.strictEqual(hit("ray", { atk: 50 }), hit("ray"));
+    m().moves = ["ray", "zap", null]; assert.strictEqual(T.mainAttack(m()), "spa"); m().moves = ["push", "rush", null]; assert.strictEqual(T.mainAttack(m()), "atk");
+    // ポイントが0でも、ほかの能力を削って回せる。1つにつき40まで
+    m().statPoints = 0; w.say(a, "!menu"); w.tick(2); P.menu.page = "stats"; T.renderMenu(a); w.tick(2); const btn = (i) => { w.click(a, P.menu.ui.buttons[i - 1]); w.tick(1); }, hp = m().stats.hp; btn(1); assert.strictEqual(m().stats.hp, hp); for (let i = 0; i < 4; i++) btn(6); assert.strictEqual(P.menu.step, -10); for (let i = 0; i < 6; i++) btn(5); assert.strictEqual(m().stats.spd, -40); assert.strictEqual(m().statPoints, 40); btn(6); btn(6); btn(6); btn(3); assert.strictEqual(m().stats.spa, 40); assert.strictEqual(m().statPoints, 0);
+    const keep = JSON.stringify(m()); w.leave(a); w.join("a"); assert.strictEqual(JSON.stringify(T.PL[a].d.mobs[0]), keep, "削った分も保存される");
+    // 前の形のセーブ: 特攻は0から、足りないポイントは足す。もう一度読んでも増えない
+    const o = T.unpackData(JSON.stringify({ v: 1, moves: { push: 2 }, mobs: [["m_1", "wolf", 11, 2, 0, 3, [1, 2, 3, 4], "swift", "heal", 0, 0, 0, ["push", null, null]]] })); assert.deepStrictEqual({ ...o.mobs[0].stats }, { hp: 1, atk: 2, spa: 0, def: 3, spd: 4 }); assert.strictEqual(o.mobs[0].statPoints, 13); assert.strictEqual(o.moves.push, 2); const o2 = T.unpackData(T.packData(o)); assert.strictEqual(o2.mobs[0].statPoints, 13); assert.strictEqual(o2.moves.push, 2);
+    const all = T.newData(); for (const k in T.CFG.moves) all.moves[k] = 5; for (const k in T.CFG.mobs) all.mobs.push(JSON.parse(JSON.stringify({ ...o.mobs[0], typeId: k }))); const size = T.packData(all).length; console.log("    全部そろえたセーブ " + size + "文字"); assert(size < 6000); assert.strictEqual(Object.keys(T.unpackData(T.packData(all)).moves).length, 202); w.noErrors();
+  },
+
+  "経験値: 試合が終わったときにまとめて入る。ログアウトでも失わない": () => {
+    const w = arena(["a", "b"]), [a, b] = w.ids, T = w.T, xp = (id) => { const m = w.d(id).mobs[0]; let n = m.xp; for (let l = 1; l < m.lv; l++) n += T.xpNeed(l); return n; }; w.native = false; T.CFG.battle.attackMs = 1e9; w.say(a, "!play 1"); w.say(b, "!play 1");
+    let kills = 0; for (let i = 0; i < 2; i++) { w.tick(70); w.damage(a, b, 999); kills++; w.tick(80); } assert.strictEqual(xp(a), 0, "試合中は入らない"); const g = w.b(a).gain.xp; assert(g > 0); assert(new RegExp("試合後の経験値 \\+" + g).test(w.hud(a))); assert.strictEqual(w.b(a).gain.kills, 2);
+    w.chat.length = 0; w.say(a, "!lobby"); assert.strictEqual(xp(a), g); const msg = w.chat.find((c) => /試合結果/.test(c[1]))[1]; assert(/倒した数 2/.test(msg)); assert(/Lv1 → Lv\d+  基礎値 .*HP 95→.*ポイント\+/.test(msg), msg); const m = w.d(a).mobs[0]; assert.strictEqual(m.statPoints, 5 + (m.lv - 1) * 3);
+    w.say(a, "!play 1"); w.tick(70); w.say(a, "!lobby"); assert.strictEqual(xp(a), g, "倒さなければ増えない");
+    w.say(a, "!play 1"); w.tick(70); w.damage(a, b, 999); const g2 = w.b(a).gain.xp; w.tick(140); assert.strictEqual(w.damage(b, a, 999), true); assert.strictEqual(xp(a), g + g2, "倒れたらそこまでの分"); w.tick(140); w.damage(a, b, 999); const g3 = w.b(a).gain.xp; assert(g3 > 0); w.leave(a); w.join("a"); assert.strictEqual(xp(a), g + g2 + g3, "ログアウトでも入る");
+    // ソロ: 敵モブを倒した分は、帰ったときに入る
+    w.say(a, "!play solo"); w.tick(140); const x0 = xp(a); let n = 0; for (const id of Object.keys(w.mobs)) if (T.UNITS[id] && T.UNITS[id].kind === "foe") { w.damage(a, id, 9999); n++; } assert(n > 0); w.tick(5); assert.strictEqual(xp(a), x0); w.say(a, "!lobby"); assert(xp(a) > x0); w.noErrors();
   },
 
   "技: ガチャで増え、同じ技はLvが上がり、最大なら返却。構成を保存する": () => {
     const w = arena(["a"], ["wolf", "bear"]), [a] = w.ids, T = w.T, P = T.PL[a], d = () => T.PL[a].d; assert.strictEqual(Object.keys(d().moves).length, 5);
     d().coins = 99; w.now += 1000; w.say(a, "!move"); assert.strictEqual(d().coins, 99); d().coins = 100; w.now += 1000; const n0 = Object.values(d().moves).reduce((x, y) => x + y); w.say(a, "!move"); assert(d().coins < 60); assert(Object.values(d().moves).reduce((x, y) => x + y) > n0); assert(d().pityMove < 10); d().moves = T.newData().moves; w.tick(400); w.now += 3000; assert.strictEqual(Object.keys(d().moves).length, 5);
     let n = 0; const total = Object.keys(T.CFG.moves).length + Object.keys(T.CFG.skills).length; d().coins = 1e6;
-    while (Object.keys(d().moves).length < total && n++ < 400) { const e0 = d().pityMove; w.now += 20000; w.say(a, "!move"); assert(d().pityMove < 10); w.tick(2); w.now += 1000; w.say(a, "!move"); }
+    while (Object.keys(d().moves).length < total && n++ < 1500) { const e0 = d().pityMove; w.now += 20000; w.say(a, "!move"); assert(d().pityMove < 10); w.tick(2); w.now += 1000; w.say(a, "!move"); }
     console.log("    技の全種まで 10連 " + n + "回"); assert.strictEqual(Object.keys(d().moves).length, total); assert(Object.values(d().moves).every((v) => v >= 1 && v <= 5)); assert(w.chat.some((x) => /5コイン返却/.test(x[1])) || n < 5);
     w.tick(400); w.now += 3000; w.say(a, "!menu"); w.tick(2); const btn = (i) => w.left(a, P.menu.ui.buttons[i === 0 ? 9 : i - 1]), m = () => T.findMob(P.d, P.sel);
-    btn(1); assert.strictEqual(P.menu.page, "grow", "左クリックで押せる"); btn(5); assert.strictEqual(P.menu.page, "moves"); btn(5); assert(m().moves.every((k) => T.moveType(k) === "attack")); btn(6); assert(m().moves.every((k) => T.moveType(k) === "support")); btn(7); assert.deepStrictEqual([...m().moves.map(T.moveType)], ["attack", "attack", "support"]);
-    const before = [...m().moves]; btn(1); assert.strictEqual(P.menu.page, "movepick"); const list = T.ownedMoves(P.d); assert.strictEqual(list.length, 18); btn(list.indexOf(before[1]) + 1); assert.deepStrictEqual([...m().moves], [before[1], before[0], before[2]], "別の枠の技は入れ替え");
-    btn(3); const it = () => T.PAGES.movepick(P, m()).items, at = (re) => it().findIndex((x) => re.test(x.label)) + 1; btn(at(/^表示/)); assert(it().slice(0, 6).every((x) => /攻撃技/.test(x.desc))); btn(at(/^表示/)); assert(it().slice(0, 6).every((x) => /サポート技/.test(x.desc))); btn(at(/^次ページ/)); btn(at(/^外す/)); assert.strictEqual(m().moves[2], null);
-    const keep = JSON.stringify(P.d); w.leave(a); w.join("a"); assert.strictEqual(JSON.stringify(d()), keep, "技も保存される");
+    btn(1); assert.strictEqual(P.menu.page, "grow", "左クリックで押せる"); btn(5); assert.strictEqual(P.menu.page, "moves"); btn(5); assert(m().moves.every((k) => T.moveType(k) === "phys"), "得意な攻撃でそろえる"); btn(6); assert(m().moves.every((k) => T.moveType(k) === "support")); btn(7); assert.deepStrictEqual([...m().moves.map(T.moveType)], ["phys", "phys", "support"]);
+    const before = [...m().moves]; btn(1); assert.strictEqual(P.menu.page, "movepick"); const list = T.ownedMoves(P.d); assert.strictEqual(list.length, 200); const pg = (i) => btn(i), lab = (re) => T.PAGES[P.menu.page](P, m()).items.findIndex((x) => re.test(x.label)) + 1; pg({ phys: 1, spec: 2 }[T.moveType(before[1])]); assert.strictEqual(P.menu.page, "movelist"); const nm = T.CFG.moves[before[1]].name; for (let i = 0; i < 20 && !lab(new RegExp("^" + nm + "$")); i++) btn(lab(/^次ページ/)); btn(lab(new RegExp("^" + nm + "$"))); assert.strictEqual(P.menu.page, "movedetail"); btn(lab(/に付ける$/)); assert.strictEqual(P.menu.page, "moves"); assert.deepStrictEqual([...m().moves], [before[1], before[0], before[2]], "別の枠の技は入れ替え");
+    // 種類 → 一覧 → 詳細。戻るで1つずつ戻り、未所持の技も見られるが付けられない
+    btn(3); const it = () => T.PAGES[P.menu.page](P, m()).items; for (const [i, t] of [[1, "phys"], [2, "spec"], [3, "support"], [4, "hinder"]]) { btn(i); const seen = new Set(); for (let j = 0; j < 40; j++) { for (const x of it().slice(0, 6)) if (!/ページ|表示/.test(x.label)) seen.add(x.label); btn(lab(/^次ページ/)); if (P.menu.scroll === 0) break; } assert.strictEqual(seen.size, T.ownedMoves(P.d, t).length, t); btn(0); assert.strictEqual(P.menu.page, "movepick"); }
+    delete P.d.moves.wind; btn(3); btn(lab(/^表示/)); for (let j = 0; j < 40 && !lab(/^未 /); j++) btn(lab(/^次ページ/)); btn(lab(/^未 /)); assert.strictEqual(P.menu.move, "wind"); assert(!lab(/付ける/)); btn(lab(/^次の技/)); assert.notStrictEqual(P.menu.move, "wind"); assert(lab(/付ける/)); btn(lab(/^前の技/)); assert.strictEqual(P.menu.move, "wind"); P.d.moves.wind = 1; btn(0); assert.strictEqual(P.menu.page, "movelist"); btn(0); btn(lab(/^外す/)); assert.strictEqual(m().moves[2], null);
+    const flat = (x) => JSON.stringify({ ...x, moves: Object.entries(x.moves).sort() }), keep = flat(P.d); w.leave(a); w.join("a"); assert.strictEqual(flat(d()), keep, "技も保存される");
     // 技ガチャができる前のセーブと、壊れた値
     const o = T.unpackData(JSON.stringify({ mobs: [["m_1", "wolf", 5, 2, 0, 0, [1, 2, 3, 4], "swift", "thunder"]] })); assert.strictEqual(o.moves.thunder, 1); assert.deepStrictEqual([...o.mobs[0].moves], ["push", "rush", "song"]);
     const x = T.unpackData(JSON.stringify({ moves: { giga: 99, constructor: 1, zz: 1 }, mobs: [["m_1", "wolf", 5, 2, 0, 0, [], "swift", "heal", 0, 0, 0, ["giga", "giga", "meteor"]]] })); assert.deepStrictEqual({ ...x.moves }, { giga: 5, heal: 1 }); assert.deepStrictEqual([...x.mobs[0].moves], ["giga", null, null]); w.noErrors();
@@ -360,9 +426,9 @@ const tests = {
 
   "ガチャ: 普通のガチャは技も出るが、技ガチャだけの技は出ない": () => {
     const w = makeWorld(); w.moveShare = 0.2; w.load(); const a = w.join("a"), T = w.T, d = T.PL[a].d; w.say(a, "!gacha"); assert.strictEqual(d.mobs.length, 1, "最初は必ずモブ"); let mv = 0; w.tick(100);
-    for (let i = 0; i < 300; i++) { d.coins = 1000; const c = w.chat.length; w.now += 9000; w.say(a, "!gacha10"); w.now += 1000; w.say(a, "!gacha10"); mv += w.chat.slice(c).join("").split(/攻撃技|サポート技|必殺技/).length - 1; }
-    console.log("    普通のガチャで技が出た割合 " + (mv / 30).toFixed(1) + "%"); assert(mv > 480 && mv < 720, String(mv)); const all = Object.keys(T.CFG.moves).concat(Object.keys(T.CFG.skills)), only = all.filter((k) => T.moveDef(k).only); assert.strictEqual(only.length, 11);
-    for (const k of only) assert(!d.moves[k], k); assert.strictEqual(Object.keys(d.moves).length, all.length - only.length); assert.strictEqual(d.pityMove, 0); w.noErrors();
+    for (let i = 0; i < 300; i++) { d.coins = 1000; const c = w.chat.length; w.now += 9000; w.say(a, "!gacha10"); w.now += 1000; w.say(a, "!gacha10"); mv += w.chat.slice(c).join("").split(/物理技|特殊技|妨害技|サポート技|必殺技/).length - 1; }
+    console.log("    普通のガチャで技が出た割合 " + (mv / 30).toFixed(1) + "%"); assert(mv > 480 && mv < 720, String(mv)); const all = Object.keys(T.CFG.moves).concat(Object.keys(T.CFG.skills)), only = all.filter((k) => T.moveDef(k).only); assert(only.length > 40 && only.length < 80, String(only.length));
+    for (const k of only) assert(!d.moves[k], k); assert(Object.keys(d.moves).length > 125, String(Object.keys(d.moves).length)); assert.strictEqual(d.pityMove, 0); w.noErrors();
   },
 
   "指示モード: 攻撃、移動、呼び戻し。指示のない敵は追わない": () => {
@@ -388,7 +454,7 @@ const tests = {
   },
 
   "メニュー: チャットに一覧を出さず、効果はボタンの案内に出す": () => {
-    const w = arena(["a"]), [a] = w.ids, T = w.T; w.chat.length = 0; w.say(a, "!menu"); T.PL[a].menu.page = "trait"; T.renderMenu(a); w.tick(3); assert(!w.chat.some((x) => /---|\d: /.test(x[1])), JSON.stringify(w.chat)); assert(/攻撃/.test(w.mesh[T.PL[a].menu.ui.buttons[0]].per[a].interactionPrompt)); assert(/%/.test(w.mesh[T.PL[a].menu.ui.buttons[0]].per[a].interactionPrompt)); w.noErrors();
+    const w = arena(["a"]), [a] = w.ids, T = w.T; w.chat.length = 0; w.say(a, "!menu"); T.PL[a].menu.page = "trait"; T.renderMenu(a); w.tick(3); assert(!w.chat.some((x) => /---|\d: /.test(x[1])), JSON.stringify(w.chat)); assert(/特攻/.test(w.mesh[T.PL[a].menu.ui.buttons[0]].per[a].interactionPrompt)); assert(/%/.test(w.mesh[T.PL[a].menu.ui.buttons[0]].per[a].interactionPrompt)); w.noErrors();
   },
 
   "建築: setBlockRect の上限を超えない。上限が下がっても割って完成する": () => {
@@ -472,7 +538,7 @@ const tests = {
     const mine = () => Object.keys(T.MESH).filter((e) => T.MESH[e] === "menu:" + a);
     w.say(a, "!menu"); assert(mine().length > 0); w.say(a, "1"); assert.strictEqual(P.menu.page, "home"); w.say(a, "6"); assert.strictEqual(w.shopOpen.at(-1), "mpp_gear"); w.say(a, "7"); assert.strictEqual(P.menu.page, "record"); w.say(a, "0"); w.say(a, "0"); assert.strictEqual(mine().length, 0);
     for (const k in T.CFG.mobs) T.grantMob(a, k); P.d.coins = 1e7;
-    w.players[a].held = 8; w.click(a); const ids = mine(); assert.strictEqual(ids.length, 36);
+    w.players[a].held = 8; w.click(a); const ids = mine(); assert.strictEqual(ids.length, 38);
     const c = w.join("c");
     for (const e of ids) { assert.strictEqual(w.mesh[e].per[b].canSee, false); assert.strictEqual(w.mesh[e].per[c].canSee, false); assert(!w.mesh[e].per[b].interactable); }
     assert(ids.filter((e) => w.mesh[e].per[a].canSee).length > 15);
@@ -493,15 +559,15 @@ const tests = {
     for (const e of U.labels.concat(Object.values(U.lines))) { const y = up(e) + 0.55; assert(y > up(board) && y < up(board) + hh(board), "板の外"); }
     const btn = (n) => w.click(a, P.menu.ui.buttons[n === 0 ? 9 : n - 1]), page = (n) => assert.strictEqual(P.menu.page, n), m = () => T.findMob(P.d, P.sel);
     assert.strictEqual(lay("home"), 9); btn(1); page("grow"); btn(1); page("level");
-    btn(1); assert.strictEqual(m().lv, 2); assert.strictEqual(m().statPoints, 7); btn(2); assert.strictEqual(m().lv, 12); btn(3); assert.strictEqual(m().lv, 100); assert.strictEqual(m().statPoints, 203); btn(1); assert.strictEqual(m().lv, 100);
+    btn(1); assert.strictEqual(m().lv, 2); assert.strictEqual(m().statPoints, 8); btn(2); assert.strictEqual(m().lv, 12); btn(3); assert.strictEqual(m().lv, 100); assert.strictEqual(m().statPoints, 302); btn(1); assert.strictEqual(m().lv, 100);
     btn(0); page("grow"); btn(2); page("limit"); btn(1); assert.strictEqual(m().stars, 1); m().shards = 28; const s1 = T.getMobStats(m()); for (let i = 0; i < 5; i++) btn(1); assert.strictEqual(m().stars, 5); assert.strictEqual(m().shards, 0); assert(T.getMobStats(m()).atk > s1.atk * 1.35);
     btn(0); btn(4); page("trait"); btn(1); assert.strictEqual(m().traitId, "brave"); const at = T.getMobStats(m()).atk; btn(2); assert.strictEqual(m().traitId, "ironwall"); assert(at > T.getMobStats(m()).atk); btn(8); assert.notStrictEqual(m().traitId, "ironwall");
     const sum = () => Object.values(m().stats).reduce((x, y) => x + y);
-    btn(0); btn(3); page("stats"); btn(1); btn(5); btn(2); assert.strictEqual(m().stats.hp, 1); assert.strictEqual(m().stats.atk, 10); btn(7); assert.strictEqual(m().statPoints, 0); assert.strictEqual(sum(), 203);
+    btn(0); btn(3); page("stats"); btn(1); btn(6); btn(2); assert.strictEqual(m().stats.hp, 1); assert.strictEqual(m().stats.atk, 10); btn(8); assert.strictEqual(m().statPoints, 0); assert.strictEqual(sum(), 302);
     // おすすめ振りは、1つの能力に全部振るどの方法よりも総合力が高い
-    btn(8); assert.strictEqual(m().statPoints, 203); assert.strictEqual(sum(), 0); const p0 = T.mobPower(m()); btn(6); assert.strictEqual(sum(), 203); assert.strictEqual(m().statPoints, 0); const best = T.mobPower(m()); assert(best > p0);
-    for (const k of ["hp", "atk", "def", "spd"]) { const z = { ...m(), stats: { hp: 0, atk: 0, def: 0, spd: 0, [k]: 203 } }; assert(T.mobPower(z) <= best, k); }
-    btn(8); btn(5); btn(4); assert.strictEqual(m().stats.spd, 203); assert(T.getMobStats(m()).spd <= 1.8);
+    btn(9); assert.strictEqual(m().statPoints, 302); assert.strictEqual(sum(), 0); const p0 = T.mobPower(m()); btn(7); assert.strictEqual(sum(), 302); assert.strictEqual(m().statPoints, 0); const best = T.mobPower(m()); assert(best > p0);
+    for (const k of ["hp", "atk", "spa", "def", "spd"]) { const z = { ...m(), stats: { hp: 0, atk: 0, spa: 0, def: 0, spd: 0, [k]: 302 } }; assert(T.mobPower(z) <= best, k); }
+    btn(9); btn(6); btn(5); assert.strictEqual(m().stats.spd, 302); assert(T.getMobStats(m()).spd <= 1.8);
     btn(0); btn(6); page("skill"); btn(1 + T.ownedMoves(P.d, "ult").indexOf("heal")); assert.strictEqual(m().skillId, "heal"); btn(3); assert.strictEqual(m().skillId, "shockwave", "持っている2種から選び直す");
     for (const k in T.CFG.skills) P.d.moves[k] = 1; for (const k in T.CFG.moves) P.d.moves[k] = 5;
     btn(0); btn(0); page("home"); btn(2); page("mobs"); const pw = P.d.mobs.slice().sort((x, y) => T.mobPower(y) - T.mobPower(x)); assert.strictEqual(T.PAGES.mobs(P).items[0].label.split(" ")[0], T.CFG.mobs[pw[0].typeId].name);
@@ -510,7 +576,7 @@ const tests = {
     btn(1); assert.strictEqual(P.d.party1, P.sel); btn(2); assert.strictEqual(P.d.party2.length, 2); assert(P.d.party2.includes(P.sel)); btn(2); assert(!P.d.party2.includes(P.sel)); btn(1); assert.strictEqual(P.d.party1, null);
     // 全ページで配置と文字の大きさを確認
     for (const g of Object.keys(T.PAGES)) for (const lv of [1, 100]) { m().lv = lv; P.menu.page = g; P.menu.scroll = 0; T.renderMenu(a); lay(g); }
-    for (const page of Object.keys(T.PAGES)) { P.menu.page = page; T.renderMenu(a); for (let n = 1; n <= 9; n++) { if (/^(sortie|room|movegacha)/.test(page)) break; btn(n); P.menu.page = page; } assert(T.PAGES[page](P, m()).items.length <= 9); }
+    for (const page of Object.keys(T.PAGES)) { P.menu.page = page; T.renderMenu(a); for (let n = 1; n <= 9; n++) { if (/^(sortie|room|movegacha|movedetail)/.test(page)) break; btn(n); P.menu.page = page; } assert(T.PAGES[page](P, m()).items.length <= 9); }
     w.click(a); assert(P.menu, "パネルを向いて本を使っても閉じない"); w.players[a].dir = [0, 0, 1]; w.click(a); assert(!P.menu); assert.strictEqual(mine().length, 0);
     w.say(a, "!menu"); w.players[a].pos = [0, 90, 0]; w.tick(20); assert(!P.menu, "離れると閉じる"); assert.strictEqual(mine().length, 0);
     w.say(a, "!menu"); w.leave(a); assert.strictEqual(Object.keys(T.MESH).length, 0); assert.strictEqual(Object.keys(w.mesh).length, 0);
@@ -691,7 +757,7 @@ Object.assign(tests, {
       w.tick(4); for (const id of w.ids) w.players[id].hp = 60; w.mobs[w.allies(a)[0].id].hp = 30; w.effects.length = 0; w.impulses = []; w.press(a, 1);
     };
     const info = [];
-    for (const s of ["shockwave", "freeze", "thunder"]) { cast(s); assert(w.players[b].hp < 60, s); assert.strictEqual(w.players[c].hp, 60, s + " 範囲外"); assert(w.players[a].hp >= 60); assert.strictEqual(w.mobs[w.allies(a)[0].id].hp, 30, s + " 自分の相棒"); info.push(s + " " + (60 - w.players[b].hp)); if (s === "shockwave") assert(w.impulses.includes(b) && !w.impulses.includes(a)); if (s === "freeze") assert(w.effects.some((e) => e[0] === b && e[1] === "Slowness" && e[2] === 2500)); if (s === "thunder") { assert(Object.values(T.MESH).some((g) => g === "fx:" + a)); w.tick(10); assert(!Object.values(T.MESH).some((g) => g.startsWith("fx:"))); } }
+    for (const s of ["shockwave", "freeze", "thunder"]) { cast(s); assert(w.players[b].hp < 60, s); assert.strictEqual(w.players[c].hp, 60, s + " 範囲外"); assert(w.players[a].hp >= 60); assert.strictEqual(w.mobs[w.allies(a)[0].id].hp, 30, s + " 自分の相棒"); info.push(s + " " + (60 - w.players[b].hp)); if (s === "shockwave") assert(w.impulses.includes(b) && !w.impulses.includes(a)); if (s === "freeze") assert(w.effects.some((e) => e[0] === b && e[1] === "Slowness" && e[2] === 2500)); if (s === "thunder") { assert(Object.values(T.MESH).some((g) => g === "fx:" + a)); w.tick(45); assert(!Object.values(T.MESH).some((g) => g.startsWith("fx:"))); } }
     cast("heal"); assert(w.players[a].hp > 60 && w.players[b].hp === 60); assert(w.mobs[w.allies(a)[0].id].hp > 30);
     cast("speed"); assert(w.effects.some((e) => e[0] === a && e[1] === "Speed" && e[2] === 4000)); assert(w.effects.some((e) => e[1] === "Jump Boost"));
     cast("power"); assert(w.effects.some((e) => e[0] === a && e[1] === "Damage" && e[2] === 5000));
@@ -707,7 +773,7 @@ Object.assign(tests, {
     const w = arena(["a", "b", "c"]), [a, b, c] = w.ids, T = w.T; w.native = false; T.CFG.battle.attackMs = 1e9;
     assert.strictEqual(w.damage(a, b, 5), false, "ロビーでは無効"); for (const id of w.ids) w.say(id, "!play 1");
     assert.strictEqual(w.damage(a, b, 5), false, "出現直後は保護"); w.tick(60); const c0 = w.d(a).coins, g0 = w.d(a).gems, x0 = w.d(a).mobs[0].xp;
-    assert.strictEqual(w.damage(a, b, 999), true); assert.strictEqual(w.d(a).coins - c0, 35); assert.strictEqual(w.d(a).gems - g0, 10); assert.strictEqual(w.d(a).kills, 1); assert.strictEqual(w.d(b).deaths, 1); assert(w.d(a).mobs[0].lv > 1 || w.d(a).mobs[0].xp > x0);
+    assert.strictEqual(w.damage(a, b, 999), true); assert.strictEqual(w.d(a).coins - c0, 35); assert.strictEqual(w.d(a).gems - g0, 10); assert.strictEqual(w.d(a).kills, 1); assert.strictEqual(w.d(b).deaths, 1); assert.strictEqual(w.d(a).mobs[0].xp, x0); assert(w.b(a).gain.xp > 0);
     assert.strictEqual(w.allies(b).length, 0, "死亡時に回収"); w.tick(55); assert.strictEqual(w.players[b].hp, 0); w.tick(25); assert(w.players[b].hp > 0); assert.strictEqual(T.areaAt(w.players[b].pos), "ffa1"); assert.strictEqual(w.allies(b).length, 1, "復活時に再召喚"); assert.strictEqual(w.d(b).deaths, 1); assert.strictEqual(w.players[b].slots[1].name, "Moonstone Fragment");
     for (let i = 0; i < 2; i++) { w.tick(60); w.damage(a, c, 999); w.tick(80); } assert.strictEqual(w.b(a).streak, 3); assert(/賞金首 3連勝/.test(w.players[a].all.nameTagInfo.subtitle[0].str)); assert(/連勝 3/.test(w.hud(a)));
     // 相棒の攻撃での撃破は主人の手柄。賞金首ボーナスも入る
@@ -782,7 +848,7 @@ Object.assign(tests, {
   },
 
   "負荷: FFA2体に16人とソロ5人で2分間": () => {
-    const names = []; for (let i = 0; i < 21; i++) names.push("u" + i); const w = arena(names, null, true), T = w.T; w.ids.forEach((id, i) => w.say(id, i < 16 ? "!play 2" : "!play solo"));
+    const names = []; for (let i = 0; i < 21; i++) names.push("u" + i); const w = arena(names, null, true), T = w.T, all = Object.keys(T.CFG.moves); w.ids.forEach((id, i) => { w.d(id).mobs.forEach((m, j) => { for (const k of (m.moves = [0, 1, 2].map((q) => all[(i * 37 + j * 13 + q * 71) % 200]))) w.d(id).moves[k] = 1; }); w.say(id, i < 16 ? "!play 2" : "!play solo"); });
     const t0 = Date.now(); let r = 7; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < 2400; i++) { for (const id of w.ids) { const p = w.players[id]; if (p.hp <= 0 || !w.b(id)) continue; p.pos[0] += rnd() - 0.5; p.pos[2] += rnd() - 0.5; if (i % 40 === 0) { p.held = 1; w.g.onPlayerAltAction(id, undefined, undefined, undefined, "Air", null); } } w.tick(1); if (i % 200 === 0) w.consistent(); assert(Object.keys(w.mesh).length <= 400); }
     console.log("    1tick平均 " + ((Date.now() - t0) / 2400).toFixed(2) + "ms (模擬環境込み), モブ最大 " + w.maxMobs + "体, メッシュ最大 " + w.maxMesh + "個, 撃破 " + w.ids.reduce((s, id) => s + w.d(id).kills, 0)); w.ids.forEach((id) => w.say(id, "!lobby")); assert.strictEqual(Object.keys(w.mobs).length, 0); w.consistent(); w.noErrors();

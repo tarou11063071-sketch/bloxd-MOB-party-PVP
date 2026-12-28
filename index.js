@@ -209,7 +209,12 @@ const CFG = {
   },
   moves: {},
   // 技の演出。maxMeshes = 同時に出すブロックの数 (全体), perPlayer = 1人分, maxTotal = 看板やメニューも含めたメッシュがこれ以上なら粒子だけにする
-  fx: { maxMeshes: 120, perPlayer: 40, maxTotal: 340, madePerTick: 26, maxParts: 500 },
+  fx: {
+    maxMeshes: 170, perPlayer: 84, maxTotal: 350, madePerTick: 40, maxParts: 700,      // 同時に出す部品の上限 (全体 / 1人 / ほかのメッシュも含めた合計)
+    tilt: true,      // 部品を傾けて描く。実機で部品がばらばらに見えるときは false にする
+    words: true,     // 当たったときの「ドゴォン」などの文字
+    shake: 1,        // 画面のゆれの強さ。0 でゆれない
+  },
 
   // ---------- 戦闘 ----------
   battle: {
@@ -290,213 +295,213 @@ for (const kind of Object.keys(CFG.areas)) {
 // 1行 = 名前キー | 技名 | 種類 | レア度 | 属性 | モブの動き | 演出の形 | 数値
 //   種類: p 物理 / s 特殊 / h サポート / d 妨害
 //   レア度: c Common / r Rare / e Epic / l Legendary / m Mythic。大文字は技ガチャだけで出る
-//   モブの動きは ACTS、演出の形は SHAPES にある。動きと形の組み合わせは全部ちがう
-//   数値: n 回数, rg 届く距離, r 範囲の半径, s 大きさ, me 主人のまわりに出す, i 絵の種類
+//   モブの動きは ACTS。演出の形は「動き*物の絵」で、SHAPES の動きと ART_TEXT の絵を組み合わせる。+ でつなぐと重なる
+//   数値: n 回数, rg 届く距離, r 範囲の半径, s 大きさ, me 主人のまわりに出す, w 当たったときに出る文字
 //         push とばす, lift 打ち上げ, pull 引きよせ, burn 継続ダメージの秒数, drain 吸収の割合
 //         slow 遅くする / stun 動きを止める / weak 攻撃を下げる / soft 防御を下げる / blind 目をくらます / seal 技を封じる (ミリ秒)
 //         atk 物攻 / spa 特攻 / spd 速さ の倍率, def 受けるダメージの倍率, ms 強化の長さ, jump ジャンプ強化
 //         heal 回復の割合, hot 1秒ごとの回復 (回数,割合), shield 盾の量, cdr 必殺技の待ちを減らす, revive 復帰を早める, clean 弱体を消す
 const MOVE_TABLE = `
-push|どすこいアタック|p|c|normal|lunge|ram|push:9
-rush|れんだひっかき|p|c|normal|lunge|claw|n:3
-kick|ぴょんぴょんキック|p|c|wind|hop|crescent|
-tail|しっぽビンタ|p|c|normal|spin|sweep|r:3
-peck|つんつんラッシュ|p|c|wind|shake|stars|n:4
-bonk|ずつきドリル|p|c|rock|charge|drill|n:2
-hip|ヒップドロップン|p|c|earth|leap|ram|r:3
-rock|ころころロック|p|c|rock|squash|boulder|rg:9
-bite|ガブリンチョ|p|c|dark|hop|bite|
-chop|てのひらチョップ|p|c|normal|stand|slash|
-mudk|どろんこシュート|p|c|earth|back|boulder|rg:8 slow:2000
-roll|くるくるアタック|p|c|wind|charge|blades|n:2
-slap|おうふくパッチン|p|c|normal|dance|fist|n:2
-stick|こえだスイング|p|c|grass|stand|whip|
-nail|つめとぎスラッシュ|p|c|metal|back|claw|n:2
-bump|おなかバウンド|p|c|normal|squash|ram|push:12
-mole|もぐもぐアッパー|p|c|earth|dive|upper|lift:9
-poke|ちくちくつつき|p|c|poison|hop|stars|n:3 burn:2
-burn|メラメラパンチ|p|r|fire|lunge|fist|burn:3
-dash|いなずまとっしん|p|R|thunder|blink|image|rg:10
-fang|すいとりキバ|p|R|dark|lunge|bite|drain:1
-knuck|れんぞくゲンコツ|p|r|rock|roar|fist|n:3
-icec|コチコチクロー|p|r|ice|leap|claw|slow:2000
-wing|つばさのわざぐるま|p|r|wind|twirl|crescent|rg:6
-spear|つららスピア|p|r|ice|stand|lance|rg:6 slow:2000
-iron|てっかいタックル|p|r|metal|charge|ram|push:10
-vinew|しなるツタムチ|p|r|grass|shake|whip|n:2 rg:5
-venf|じわじわファング|p|r|poison|blink|bite|burn:3
-volt|ビリビリアッパー|p|r|thunder|squash|upper|stun:600
-ftail|ひだねテール|p|r|fire|twirl|sweep|r:3.2 burn:2
-clamp|はさみプレス|p|r|metal|stand|press|
-sew|かげぬいスラッシュ|p|r|dark|blink|slash|soft:4000
-wheel|ころがりだいしゃりん|p|r|earth|charge|ball|r:3
-horn|つきあげホーン|p|r|light|charge|upper|lift:8
-sandk|すなけむりキック|p|r|earth|hop|sweep|blind:1500
-iball|てっきゅうまわし|p|r|metal|spin|ball|r:3.5
-paw|はがねのまえあし|p|r|metal|roar|claw|weak:4000
-leafb|このはまいスラッシュ|p|r|grass|dance|slash|n:3
-stomp|ドッスンスタンプ|p|e|earth|leap|quake|r:4.5 push:7
-yuki|ゆきだるまダイブ|p|e|ice|leap|pile|r:3 slow:2500
-mpunch|りゅうせいパンチ|p|e|star|float|fist|r:3 n:2
-fullm|まんげつスラッシュ|p|e|light|float|crescent|n:2 rg:6
-crack|じわれスタンプ|p|e|earth|stomp|fissure|rg:7 r:3 stun:700
-swallow|ひかりのつばめ|p|E|light|charge|slash|n:3
-drake|あばれりゅうのキバ|p|e|fire|roar|bite|n:2 burn:3
-screw|ねじれドリルタックル|p|e|metal|twirl|drill|n:4 soft:4000
-mantis|カマキリダンス|p|e|grass|dance|claw|n:4
-mallet|おもみのハンマー|p|e|metal|roar|hammer|stun:800
-bunsin|ぶんしんラッシュ|p|E|dark|blink|stars|n:6
-cyclk|たつまきキック|p|e|wind|twirl|blades|r:3.5 lift:8 n:3
-scorp|さそりのひとさし|p|e|poison|back|lance|burn:4
-icem|こおりのおおつち|p|e|ice|stand|hammer|slow:2500
-spirit|きあいのずつき|p|e|heart|roar|ram|atk:1.2 ms:4000
-earthq|おおじしんダイブ|p|l|rock|leap|fissure|r:5 lift:9
-phoenix|ふしちょうタックル|p|l|fire|charge|image|r:3 burn:4
-senbon|せんぼんクロー|p|l|thunder|blink|claw|n:6
-moonh|つきおとしハンマー|p|l|dark|float|hammer|r:3.5 soft:4000
-raiko|らいこうざんまい|p|l|thunder|blink|crescent|n:3 stun:600
-swordd|けんのまいおどり|p|l|metal|dance|blades|r:4 n:4
-anchor|いかりのおおなわ|p|l|water|spin|whip|r:4 pull:8
-cometk|ほうきぼしキック|p|l|star|leap|lance|r:3.5 push:11
-giga|ギガントブレイク|p|m|rock|leap|hammer|s:1.6 push:14
-ragna|しゅうまつのキバ|p|m|dark|float|bite|n:3 r:4 drain:.5 s:1.5
-tenchi|てんちむそうけん|p|m|light|twirl|slash|n:7 s:1.3
-gaia|だいちのいかり|p|m|earth|stomp|quake|r:6 n:3 lift:9 stun:800
-mud|べちゃどろボール|s|c|earth|hop|orb|slow:2000
-ember|ひのこパラパラ|s|c|fire|shake|volley|n:4 burn:2
-spray|しぶきシャワー|s|c|water|squash|breath|
-leafs|はっぱのつぶて|s|c|grass|spin|volley|n:3
-foam|あわあわポップ|s|c|water|hop|bubbles|n:4 slow:1500
-zap|パチパチボール|s|c|thunder|shake|orb|
-gust|そよかぜカッター|s|c|wind|stand|disc|
-snow|ゆきだまほうり|s|c|ice|back|orb|slow:2000
-ray|ちいさなひかり|s|c|light|stand|beam|
-note|おんぷアタック|s|c|sound|dance|rings|
-pebble|いしころのあめ|s|c|rock|stomp|rain|r:2.5
-gas|もくもくブレス|s|c|poison|stand|breath|burn:2
-petal|はなびらひらり|s|c|flower|twirl|volley|n:5
-puff|かぜのわっか|s|c|wind|hop|rings|push:8
-dust|すなぼこりスピン|s|c|earth|spin|tornado|blind:1200
-starb|ほしくずショット|s|c|star|hop|comet|
-shade|かげのつぶ|s|c|dark|float|orb|
-scrap|てつくずシュート|s|c|metal|back|volley|n:3 s:1.3
-flame|ごうごうブレス|s|r|fire|roar|breath|n:3 burn:3
-swirl|うずしおリング|s|r|water|spin|disc|pull:7
-bolt|ジグザグサンダー|s|r|thunder|stand|zig|stun:600
-icew|こおりのさざなみ|s|r|ice|stomp|wave|r:3 slow:2000
-acorn|どんぐりれんしゃ|s|r|grass|stand|volley|n:6
-psi|ゆらゆらねんぱ|s|r|cosmic|float|rings|n:2 weak:4000
-flash|ピカピカフラッシュ|s|r|light|roar|nova|r:4 blind:1800
-spike|いわのトゲばしら|s|r|rock|stomp|pillar|lift:7
-vrain|どくのしずくあめ|s|r|poison|dance|rain|r:3 burn:3
-echo|こだまのさけび|s|r|sound|roar|rings|r:3 weak:3000
-gale|つむじまきまき|s|r|wind|twirl|tornado|r:3 lift:8
-kage|かげのてっぽう|s|r|dark|back|comet|soft:4000
-magma|ようがんボール|s|r|fire|back|meteor|r:2.5 burn:2
-kira|きらきらフリーズ|s|r|ice|twirl|breath|slow:2000
-laser|まっすぐレーザー|s|r|metal|back|beam|soft:3000
-sakura|さくらのうず|s|r|flower|dance|tornado|drain:.5
-coin|キラキラコインなげ|s|r|star|hop|arrows|n:5
-surf|おおなみすべり|s|r|water|charge|wave|r:3 push:9 rg:9
-mine|ひかりのじらい|s|r|light|hop|mines|n:4 r:3
-frost|カチコチブレス|s|E|ice|float|breath|r:3.5 slow:2500
-tribeam|さんれんビーム|s|e|thunder|float|beam|n:3
-tower|ひばしらタワー|s|e|fire|roar|pillar|r:3 burn:3
-blizz|ふぶきのおどり|s|e|ice|float|tornado|r:3.5 slow:2500
-juji|じゅうじサンダー|s|e|thunder|stomp|cross|r:3.5 stun:700
-nagi|よこなぎレーザー|s|E|light|twirl|scan|r:4.5
-wserp|みずへびのうねり|s|e|water|twirl|serpent|n:2
-bloom|まんかいフラワー|s|e|flower|float|bloom|r:3 drain:.6
-srain|つるぎのあめ|s|E|metal|float|swords|n:5
-hole|ちいさなブラックホール|s|E|cosmic|float|hole|r:4 pull:9
-chain|でんきのくさり|s|e|thunder|shake|chain|r:5
-moth|やみのアゲハ|s|e|dark|dance|moth|soft:4000
-jail|こおりのばくはつ|s|e|ice|squash|prison|stun:800
-crescb|みかづきカッター|s|e|light|dance|disc|n:2
-fsqual|ひのやスコール|s|e|fire|back|arrows|n:8 r:3 burn:2
-planet|わくせいスピン|s|e|cosmic|spin|orbital|n:3
-meteor|きらぼしメテオ|s|l|star|float|meteor|r:3.5 s:1.3
-helix|らせんのごうか|s|l|fire|stand|helix|n:4 burn:4
-garden|かみなりのにわ|s|l|thunder|roar|field|r:5 stun:800
-tsunami|おおつなみ|s|l|water|roar|wave|r:5 push:12 s:1.4
-lcannon|ひかりのたいほう|s|l|light|squash|cannon|soft:4000 n:2
-ryujin|りゅうじんのほむら|s|l|fire|float|serpent|n:3 r:3 burn:3
-night|よるのおおうず|s|l|dark|roar|hole|r:4.5 weak:4000 pull:10
-icestar|こおりのほしぞら|s|l|ice|float|rain|r:4.5 n:12 slow:2500
-nova|ちょうしんせいノヴァ|s|m|cosmic|squash|nova|r:6 n:3 push:12
-judge|さばきのひかりのけん|s|m|light|roar|swords|n:9 r:4 soft:5000 s:1.3
-shoot|ながれぼしのよる|s|m|star|dance|meteor|n:5 r:5
-prism|にじいろキャノン|s|m|rainbow|float|cannon|n:5 r:3 s:1.4
-song|げんきのうた|h|c|sound|dance|notes|heal:.08
-wind|おいかぜダッシュ|h|c|wind|spin|halo|me:1 spd:1.25 ms:4000
-sunny|ぽかぽかひなたぼっこ|h|c|light|squash|halo|heal:.08
-ponpon|がんばれポンポン|h|c|heart|hop|orbit|atk:1.2
-shell|こうらガード|h|c|rock|squash|plates|me:1 def:.85
-sip|おみずごくごく|h|c|water|hop|shower|heal:.08
-brave|ゆうきのまなざし|h|c|fire|roar|sign|i:up atk:1.2 def:.95
-calm|しずかなしゅうちゅう|h|c|cosmic|stand|sign|i:moon spa:1.2
-bounce|ぴょんぴょんのまい|h|c|grass|hop|petals|me:1 jump:1 spd:1.15
-snack|おやつタイム|h|c|heart|dance|gift|heal:.08
-warmup|じゅんびたいそう|h|c|normal|shake|sign|i:bolt spd:1.25
+push|どすこいアタック|p|c|normal|lunge|thrust*palm|push:9 w:ドスコイッ
+rush|れんだひっかき|p|c|normal|lunge|claw|n:3 w:ガリガリッ
+kick|ぴょんぴょんキック|p|c|wind|hop|kick*boot|n:2 w:ゲシッ
+tail|しっぽビンタ|p|c|normal|spin|whirl*tail|r:3 w:ベチンッ
+peck|つんつんラッシュ|p|c|wind|shake|thrust*bird|n:4 w:ツンツンッ
+bonk|ずつきドリル|p|c|rock|charge|thrust*tough+drill|n:2 w:ギュルルッ
+hip|ヒップドロップン|p|c|earth|leap|smash*rear|r:3 w:ドッシン
+rock|ころころロック|p|c|rock|squash|rollby*boulder|rg:9 w:ゴロゴロッ
+bite|ガブリンチョ|p|c|dark|hop|bite*jaw|w:ガブッ
+chop|てのひらチョップ|p|c|normal|stand|swing*hand|w:ビシッ
+mudk|どろんこシュート|p|c|earth|back|hold*boot+toss*clod+splat|rg:8 slow:2000 w:ベチャッ
+roll|くるくるアタック|p|c|wind|charge|blades|n:2 w:クルクルッ
+slap|おうふくパッチン|p|c|normal|dance|swat*palm|n:4 w:バチンッ
+stick|こえだスイング|p|c|grass|stand|swing*branch|w:バキッ
+nail|つめとぎスラッシュ|p|c|metal|back|swat*talon+claw|n:2 w:シャキンッ
+bump|おなかバウンド|p|c|normal|squash|thrust*belly|push:12 w:ボヨーン
+mole|もぐもぐアッパー|p|c|earth|dive|rise*mole|lift:9 w:モグゥッ
+poke|ちくちくつつき|p|c|poison|hop|thrust*needle|n:3 burn:2 w:チクチクッ
+burn|メラメラパンチ|p|r|fire|lunge|thrust*fist+blaze|burn:3 w:ボワァッ
+dash|いなずまとっしん|p|R|thunder|blink|image+bolttrail|rg:10 w:バチィッ
+fang|すいとりキバ|p|R|dark|lunge|bite*jaw+suck|drain:1 w:チュゥゥッ
+knuck|れんぞくゲンコツ|p|r|rock|roar|pound*knuckle|n:3 w:ゴツンッ
+icec|コチコチクロー|p|r|ice|leap|claw+freeze|slow:2000 w:カチーン
+wing|つばさのわざぐるま|p|r|wind|twirl|wheel*wing|rg:6 w:バサァッ
+spear|つららスピア|p|r|ice|stand|thrust*lance+freeze|rg:6 slow:2000 w:グサッ
+iron|てっかいタックル|p|r|metal|charge|thrust*ingot|push:10 w:ガキィン
+vinew|しなるツタムチ|p|r|grass|shake|whip|n:2 rg:5 w:ビシィッ
+venf|じわじわファング|p|r|poison|blink|bite*fangs+splat|burn:3 w:ジワァッ
+volt|ビリビリアッパー|p|r|thunder|squash|rise*knuckle+sparks|stun:600 w:ビリビリッ
+ftail|ひだねテール|p|r|fire|twirl|whirl*ftail+blaze|r:3.2 burn:2 w:ボォォッ
+clamp|はさみプレス|p|r|metal|stand|snip*shear|w:ジャキン
+sew|かげぬいスラッシュ|p|r|dark|blink|stitch+slash|soft:4000 w:チクチクッ
+wheel|ころがりだいしゃりん|p|r|earth|charge|rollby*wheel|r:3 w:グルングルン
+horn|つきあげホーン|p|r|light|charge|rise*horn|lift:8 w:ズドーン
+sandk|すなけむりキック|p|r|earth|hop|kick*boot+cloud|blind:1500 w:モワァッ
+iball|てっきゅうまわし|p|r|metal|spin|whirl*ironball|r:3.5 w:ブォンッ
+paw|はがねのまえあし|p|r|metal|roar|pound*paw|weak:4000 w:ドスンッ
+leafb|このはまいスラッシュ|p|r|grass|dance|slash+swirl*leaf|n:3 w:ズバッ
+stomp|ドッスンスタンプ|p|e|earth|leap|pound*foot+quake|r:4.5 push:7 w:ドッスン
+yuki|ゆきだるまダイブ|p|e|ice|leap|smash*snowman|r:3 slow:2500 w:ボフッ
+mpunch|りゅうせいパンチ|p|e|star|float|plunge*fist|r:3 n:2 w:ズガーン
+fullm|まんげつスラッシュ|p|e|light|float|backdrop*moon+crescent|n:2 rg:6 w:スパァン
+crack|じわれスタンプ|p|e|earth|stomp|fissure|rg:7 r:3 stun:700 w:バキバキッ
+swallow|ひかりのつばめ|p|E|light|charge|fly*swallow|n:3 w:シュバッ
+drake|あばれりゅうのキバ|p|e|fire|roar|chomp+blaze|n:2 burn:3 w:ガブゥッ
+screw|ねじれドリルタックル|p|e|metal|twirl|drill|n:4 soft:4000 s:1.5 w:ギュイーン
+mantis|カマキリダンス|p|e|grass|dance|swat*sickle|n:4 w:シャシャッ
+mallet|おもみのハンマー|p|e|metal|roar|swing*hammer|stun:800 w:ドゴォン
+bunsin|ぶんしんラッシュ|p|E|dark|blink|clones*ninja|n:6 w:シュババッ
+cyclk|たつまきキック|p|e|wind|twirl|tornado+kick*boot|r:3.5 lift:8 n:3 w:ゴォォッ
+scorp|さそりのひとさし|p|e|poison|back|sting|burn:4 w:ブスッ
+icem|こおりのおおつち|p|e|ice|stand|swing*hammer+freeze|slow:2500 w:カチコーン
+spirit|きあいのずつき|p|e|heart|roar|thrust*tough+blaze|atk:1.2 ms:4000 w:ゴチーン
+earthq|おおじしんダイブ|p|l|rock|leap|quake+fissure|r:5 lift:9 w:ゴゴゴゴ
+phoenix|ふしちょうタックル|p|l|fire|charge|fly*phoenix+blaze|r:3 burn:4 w:ゴワァァッ
+senbon|せんぼんクロー|p|l|thunder|blink|claw+flurry|n:6 w:ズバババ
+moonh|つきおとしハンマー|p|l|dark|float|swing*moonmallet+quake|r:3.5 soft:4000 w:ドゴォン
+raiko|らいこうざんまい|p|l|thunder|blink|slash+thunder|n:3 stun:600 w:ピシャァン
+swordd|けんのまいおどり|p|l|metal|dance|whirl*sword|r:4 n:4 w:ザンザンッ
+anchor|いかりのおおなわ|p|l|water|spin|whirl*anchor|r:4 pull:8 w:ブォォン
+cometk|ほうきぼしキック|p|l|star|leap|plunge*boot|r:3.5 push:11 w:ドカーン
+giga|ギガントブレイク|p|m|rock|leap|pound*knuckle+quake|s:1.6 push:14 w:ドガァァン
+ragna|しゅうまつのキバ|p|m|dark|float|bite*doomjaw+vortex|n:3 r:4 drain:.5 s:1.5 w:ガブォォッ
+tenchi|てんちむそうけん|p|m|light|twirl|flurry+swing*sword|n:7 s:1.3 w:ズバァァン
+gaia|だいちのいかり|p|m|earth|stomp|quake+rise*volcano|r:6 n:3 lift:9 stun:800 w:ドッカーン
+mud|べちゃどろボール|s|c|earth|hop|toss*clod+splat|slow:2000 w:ベチャッ
+ember|ひのこパラパラ|s|c|fire|shake|toss*flame|n:4 burn:2 w:パラパラッ
+spray|しぶきシャワー|s|c|water|squash|pour*shower|w:シャァァッ
+leafs|はっぱのつぶて|s|c|grass|spin|toss*leaf|n:3 w:ピシピシッ
+foam|あわあわポップ|s|c|water|hop|bubbles|n:4 slow:1500 w:ポポポンッ
+zap|パチパチボール|s|c|thunder|shake|orb+sparks|w:パチパチッ
+gust|そよかぜカッター|s|c|wind|stand|crescent|w:ヒュッ
+snow|ゆきだまほうり|s|c|ice|back|toss*snowball|slow:2000 w:ボフッ
+ray|ちいさなひかり|s|c|light|stand|hold*torch+beam|w:ピカッ
+note|おんぷアタック|s|c|sound|dance|toss*note|n:3 w:ポロロン
+pebble|いしころのあめ|s|c|rock|stomp|rain|r:2.5 w:コツコツッ
+gas|もくもくブレス|s|c|poison|stand|breath+cloud|burn:2 w:モクモクッ
+petal|はなびらひらり|s|c|flower|twirl|toss*petal|n:5 w:ヒラヒラッ
+puff|かぜのわっか|s|c|wind|hop|rings|push:8 w:ボワンッ
+dust|すなぼこりスピン|s|c|earth|spin|tornado|blind:1200 w:ザザァッ
+starb|ほしくずショット|s|c|star|hop|toss*star|n:3 w:キラキラッ
+shade|かげのつぶ|s|c|dark|float|toss*shadow|n:4 w:ズズッ
+scrap|てつくずシュート|s|c|metal|back|toss*gear|n:3 s:1.3 w:ガシャンッ
+flame|ごうごうブレス|s|r|fire|roar|breath+blaze|n:3 burn:3 w:ゴォォォッ
+swirl|うずしおリング|s|r|water|spin|vortex|pull:7 w:グルグルッ
+bolt|ジグザグサンダー|s|r|thunder|stand|zig|stun:600 w:ジグザグッ
+icew|こおりのさざなみ|s|r|ice|stomp|wave+freeze|r:3 slow:2000 w:パキパキッ
+acorn|どんぐりれんしゃ|s|r|grass|stand|toss*acorn|n:6 w:コココンッ
+psi|ゆらゆらねんぱ|s|r|cosmic|float|spiralshot*spiral|n:2 weak:4000 w:ユラァッ
+flash|ピカピカフラッシュ|s|r|light|roar|hold*sparkle+nova|r:4 blind:1800 w:ピカーッ
+spike|いわのトゲばしら|s|r|rock|stomp|row*spike|lift:7 w:ザクザクッ
+vrain|どくのしずくあめ|s|r|poison|dance|pour*ecloud|r:3 burn:3 w:ジュワァッ
+echo|こだまのさけび|s|r|sound|roar|hold*megaphone+rings|r:3 weak:3000 w:ワァァァッ
+gale|つむじまきまき|s|r|wind|twirl|tornado|r:3 lift:8 w:ビュォォッ
+kage|かげのてっぽう|s|r|dark|back|hold*gun+bullet|soft:4000 w:バキュン
+magma|ようがんボール|s|r|fire|back|toss*lavaball+blaze|r:2.5 burn:2 w:ドロォッ
+kira|きらきらフリーズ|s|r|ice|twirl|breath+swirl*flake|slow:2000 w:キラキラッ
+laser|まっすぐレーザー|s|r|metal|back|beam|soft:3000 w:ビィィッ
+sakura|さくらのうず|s|r|flower|dance|tornado+swirl*petal|drain:.5 w:フワァッ
+coin|キラキラコインなげ|s|r|star|hop|toss*coin|n:5 w:チャリーン
+surf|おおなみすべり|s|r|water|charge|ride*board+wave|r:3 push:9 rg:9 w:ザブーン
+mine|ひかりのじらい|s|r|light|hop|mines|n:4 r:3 w:ボンボンッ
+frost|カチコチブレス|s|E|ice|float|breath+freeze|r:3.5 slow:2500 w:カチコチッ
+tribeam|さんれんビーム|s|e|thunder|float|beam|n:3 w:ビビビッ
+tower|ひばしらタワー|s|e|fire|roar|pillar+blaze|r:3 burn:3 w:ボォォッ
+blizz|ふぶきのおどり|s|e|ice|float|tornado+swirl*flake|r:3.5 slow:2500 w:ビュォォッ
+juji|じゅうじサンダー|s|e|thunder|stomp|cross|r:3.5 stun:700 w:ピシャッ
+nagi|よこなぎレーザー|s|E|light|twirl|scan|r:4.5 w:ビィィィッ
+wserp|みずへびのうねり|s|e|water|twirl|serpent*shead|n:2 w:ザバァッ
+bloom|まんかいフラワー|s|e|flower|float|bloom|r:3 drain:.6 w:パァッ
+srain|つるぎのあめ|s|E|metal|float|drop*sword|n:5 w:グサグサッ
+hole|ちいさなブラックホール|s|E|cosmic|float|hole|r:4 pull:9 w:ズォォッ
+chain|でんきのくさり|s|e|thunder|shake|chain|r:5 w:ビリリリッ
+moth|やみのアゲハ|s|e|dark|dance|flutter*bwing|soft:4000 w:ヒラヒラッ
+jail|こおりのばくはつ|s|e|ice|squash|prison|stun:800 w:ガシャーン
+crescb|みかづきカッター|s|e|light|dance|crescent|n:2 w:スパッ
+fsqual|ひのやスコール|s|e|fire|back|drop*arrow|n:8 r:3 burn:2 w:ヒュンヒュン
+planet|わくせいスピン|s|e|cosmic|spin|orbital*planet|n:3 w:ゴツゴツッ
+meteor|きらぼしメテオ|s|l|star|float|plunge*star|r:3.5 s:1.3 w:ズドォォン
+helix|らせんのごうか|s|l|fire|stand|helix|n:4 burn:4 w:ゴォォォッ
+garden|かみなりのにわ|s|l|thunder|roar|field|r:5 stun:800 w:ゴロゴロッ
+tsunami|おおつなみ|s|l|water|roar|wave|r:5 push:12 s:1.4 w:ザッパーン
+lcannon|ひかりのたいほう|s|l|light|squash|hold*cannon+beam|soft:4000 n:2 w:ドォォォン
+ryujin|りゅうじんのほむら|s|l|fire|float|serpent*dhead|n:3 r:3 burn:3 w:ゴァァァッ
+night|よるのおおうず|s|l|dark|roar|backdrop*moon+vortex|r:4.5 weak:4000 pull:10 w:ズォォォッ
+icestar|こおりのほしぞら|s|l|ice|float|drop*star|r:4.5 n:12 slow:2500 w:シャラララッ
+nova|ちょうしんせいノヴァ|s|m|cosmic|squash|nova|r:6 n:3 push:12 w:ドッカーン
+judge|さばきのひかりのけん|s|m|light|roar|drop*sword+smash*sword|n:9 r:4 soft:5000 s:1.3 w:ザシュゥゥン
+shoot|ながれぼしのよる|s|m|star|dance|plunge*ystar|n:5 r:5 w:キラーン
+prism|にじいろキャノン|s|m|rainbow|float|hold*cannon+rainbeam|n:5 r:3 s:1.4 w:ドドドドッ
+song|げんきのうた|h|c|sound|dance|hold*mic+swirl*note|heal:.08
+wind|おいかぜダッシュ|h|c|wind|spin|streaks|me:1 spd:1.25 ms:4000
+sunny|ぽかぽかひなたぼっこ|h|c|light|squash|pop*sun+halo|heal:.08
+ponpon|がんばれポンポン|h|c|heart|hop|pair*pompom|atk:1.2
+shell|こうらガード|h|c|rock|squash|cover*shell|me:1 def:.85
+sip|おみずごくごく|h|c|water|hop|drink*cup|heal:.08
+brave|ゆうきのまなざし|h|c|fire|roar|pop*brave+blaze|atk:1.2 def:.95
+calm|しずかなしゅうちゅう|h|c|cosmic|stand|ripple|spa:1.2
+bounce|ぴょんぴょんのまい|h|c|grass|hop|parade*rabbit|me:1 jump:1 spd:1.15
+snack|おやつタイム|h|c|heart|dance|feed*donut|heal:.08
+warmup|じゅんびたいそう|h|c|normal|shake|frames*gym|spd:1.25
 flag|おうえんフラッグ|h|c|star|hop|flag|atk:1.15 spa:1.15
 guard|カチカチバリア|h|r|ice|roar|dome|me:1 def:.75 ms:4000
-cheer|がんばれエール|h|R|heart|dance|fireworks|atk:1.3
-herb|やくそうのかおり|h|r|grass|float|petals|hot:3,.035
-magic|まほうのおまじない|h|r|cosmic|twirl|orbit|spa:1.3
-march|かけあしマーチ|h|r|sound|hop|notes|spd:1.35
-buckler|ひかりのこだて|h|r|light|stand|plates|me:1 shield:15
-spring|いやしのいずみ|h|r|water|stomp|flowers|hot:3,.035
-fuel|ねんりょうまんたん|h|r|fire|squash|totem|atk:1.25 spa:1.15
-purify|さらさらきよめ|h|r|water|twirl|halo|me:1 clean:1 heal:.06
-angel|てんしのはね|h|r|light|float|sign|i:wing heal:.12
-alarm|めざましベル|h|r|metal|shake|sign|i:note cdr:3000
-steel|てつのこころ|h|r|metal|roar|sign|i:shield def:.75
-bond|きずなのリボン|h|r|heart|stand|link|heal:.11
-clover|しあわせクローバー|h|r|grass|dance|flowers|atk:1.15 spa:1.15 spd:1.15
-rain|いやしのしずく|h|e|water|float|shower|hot:5,.035
-fort|とりでのまもり|h|e|rock|stomp|dome|me:1 def:.65
-soul|たましいのほのお|h|e|fire|spin|light|atk:1.4
-moonl|つきのめぐみ|h|e|light|twirl|link|hot:3,.035 spa:1.2
-wish|ねがいのおくりもの|h|E|star|float|gift|heal:.18
-hayate|はやてのつばさ|h|e|wind|twirl|sign|i:wing me:1 spd:1.5 jump:1
-mana|まりょくのいずみ|h|e|cosmic|float|light|spa:1.4
-aurora|にじのとばり|h|e|rainbow|spin|plates|me:1 shield:25 def:.85
-bell|よみがえりのすず|h|E|light|shake|totem|revive:6000 heal:.1
-fight|ファイトコール|h|l|heart|roar|flag|atk:1.5 spa:1.3
-oak|せかいじゅのいぶき|h|l|grass|stomp|light|hot:6,.045
-crown|おうじゃのかんむり|h|l|star|float|sign|i:crown atk:1.35 def:.75
-warp|ときのゆがみ|h|l|cosmic|spin|clock|cdr:8000 spd:1.3
-castle|ふめつのとりで|h|l|metal|stomp|plates|me:1 def:.55 shield:30
-pray|ふしぎなおいのり|h|m|light|float|dome|me:1 heal:.2 def:.75
-seraph|だいてんしのしゅくふく|h|m|rainbow|roar|fireworks|heal:.22 atk:1.3 spa:1.3 spd:1.3
+cheer|がんばれエール|h|R|heart|dance|hold*megaphone+fireworks|atk:1.3
+herb|やくそうのかおり|h|r|grass|float|stand*herb+petals|hot:3,.035
+magic|まほうのおまじない|h|r|cosmic|twirl|hold*wand+circle|spa:1.3
+march|かけあしマーチ|h|r|sound|hop|parade*shoe|spd:1.35
+buckler|ひかりのこだて|h|r|light|stand|plates*buckler|me:1 shield:15
+spring|いやしのいずみ|h|r|water|stomp|fountain|hot:3,.035
+fuel|ねんりょうまんたん|h|r|fire|squash|drink*fuelcan+blaze|atk:1.25 spa:1.15
+purify|さらさらきよめ|h|r|water|twirl|drink*pitcher+halo|me:1 clean:1 heal:.06
+angel|てんしのはね|h|r|light|float|wear*wing+halo|heal:.12
+alarm|めざましベル|h|r|metal|shake|rattle*alarm|cdr:3000
+steel|てつのこころ|h|r|metal|roar|beat*heart|def:.75
+bond|きずなのリボン|h|r|heart|stand|pop*bow+link|heal:.11
+clover|しあわせクローバー|h|r|grass|dance|pop*clover+swirl*leaf|atk:1.15 spa:1.15 spd:1.15
+rain|いやしのしずく|h|e|water|float|pour*cloud|hot:5,.035
+fort|とりでのまもり|h|e|rock|stomp|ramparts|me:1 def:.65
+soul|たましいのほのお|h|e|fire|spin|pop*soul+blaze|atk:1.4
+moonl|つきのめぐみ|h|e|light|twirl|backdrop*moon+light|hot:3,.035 spa:1.2
+wish|ねがいのおくりもの|h|E|star|float|gift*ystar|heal:.18
+hayate|はやてのつばさ|h|e|wind|twirl|wear*wing+streaks|me:1 spd:1.5 jump:1
+mana|まりょくのいずみ|h|e|cosmic|float|fountain+circle|spa:1.4
+aurora|にじのとばり|h|e|rainbow|spin|curtain|me:1 shield:25 def:.85
+bell|よみがえりのすず|h|E|light|shake|rattle*bell+light|revive:6000 heal:.1
+fight|ファイトコール|h|l|heart|roar|pair*glove+blaze|atk:1.5 spa:1.3
+oak|せかいじゅのいぶき|h|l|grass|stomp|stand*tree+petals|hot:6,.045
+crown|おうじゃのかんむり|h|l|star|float|pop*crown+light|atk:1.35 def:.75
+warp|ときのゆがみ|h|l|cosmic|spin|clock+circle|cdr:8000 spd:1.3
+castle|ふめつのとりで|h|l|metal|stomp|stand*castle+plates*buckler|me:1 def:.55 shield:30
+pray|ふしぎなおいのり|h|m|light|float|pop*prayer+light|me:1 heal:.2 def:.75
+seraph|だいてんしのしゅくふく|h|m|rainbow|roar|stand*angel+wear*wing+fireworks|heal:.22 atk:1.3 spa:1.3 spd:1.3
 sticky|ねばねばネット|d|c|grass|hop|net|slow:2500
 smoke|もくもくえんまく|d|c|dark|squash|cloud|blind:2000
-growl|ガオーのいかく|d|c|normal|roar|sink|weak:4000
-slip|つるつるゆか|d|c|ice|stand|pool|slow:2500
-tickle|くすぐりのはね|d|c|wind|dance|dizzy|weak:4000
-stare|じっとにらむ|d|c|dark|stand|eye|soft:4000
-block|とおせんぼブロック|d|c|rock|stomp|wall|push:9 slow:1200
-yawn|ふわふわあくび|d|c|cosmic|float|dizzy|slow:1800 weak:2500
-web|くものすトラップ|d|r|poison|back|net|r:3 slow:2500
-omori|おもりのくさり|d|r|metal|stand|chains|slow:3000 weak:2500
+growl|ガオーのいかく|d|c|normal|roar|loom*lion+rings|weak:4000
+slip|つるつるゆか|d|c|ice|stand|rink|slow:2500
+tickle|くすぐりのはね|d|c|wind|dance|pair*feather|weak:4000
+stare|じっとにらむ|d|c|dark|stand|loom*eyes|soft:4000
+block|とおせんぼブロック|d|c|rock|stomp|wall+sign*nosign|push:9 slow:1200
+yawn|ふわふわあくび|d|c|cosmic|float|float3*zed|slow:1800 weak:2500
+web|くものすトラップ|d|r|poison|back|cobweb+descend*spider|r:3 slow:2500
+omori|おもりのくさり|d|r|metal|stand|smash*weight+chains|slow:3000 weak:2500
 rust|さびさびミスト|d|r|poison|float|cloud|r:3 soft:5000
-magnet|じしゃくひきよせ|d|r|metal|roar|magnet|pull:11 slow:1500
-zip|おくちチャック|d|r|heart|hop|web|seal:3000
-ghost|おばけのて|d|r|dark|float|hands|slow:2500 weak:3500
+magnet|じしゃくひきよせ|d|r|metal|roar|hold*magnet+suck|pull:11 slow:1500
+zip|おくちチャック|d|r|heart|hop|zip|seal:3000
+ghost|おばけのて|d|r|dark|float|haunt*ghost|slow:2500 weak:3500
 bog|ぬかるみひろば|d|r|earth|stomp|pool|r:3.5 slow:2800
-giddy|ぐるぐるめまい|d|r|cosmic|twirl|dizzy|blind:2500
-cuff|ひかりのてじょう|d|r|light|squash|web|stun:900
+giddy|ぐるぐるめまい|d|r|cosmic|twirl|spinover*spiral+dizzy*ystar|blind:2500
+cuff|ひかりのてじょう|d|r|light|squash|latch*cuffs|stun:900
 vine|ぐるぐるツタ|d|E|grass|stomp|vines|r:5 slow:2500
 cage|てつごうしケージ|d|e|metal|stomp|cage|stun:1200
-thief|げんきどろぼう|d|e|dark|back|magnet|weak:4000 heal:.1
-curse|のろいのまなざし|d|e|dark|roar|eye|weak:4000 soft:4000
-prison|こおりのろうごく|d|e|ice|roar|cage|r:3 slow:3000 soft:3000
+thief|げんきどろぼう|d|e|dark|back|steal*thief+suck|weak:4000 heal:.1
+curse|のろいのまなざし|d|e|dark|roar|loom*evileye+pop*skull|weak:4000 soft:4000
+prison|こおりのろうごく|d|e|ice|roar|cage+freeze|r:3 slow:3000 soft:3000
 clock|とまるはりどけい|d|E|cosmic|stand|clock|seal:4000 slow:2500
-suna|すなのおおあな|d|e|earth|spin|pool|r:4 pull:8 slow:2500
-abyss|ならくのて|d|l|dark|stomp|hands|r:4.5 stun:900 soft:4000
-silence|せいじゃくのかね|d|l|light|shake|clock|r:5 seal:5000 weak:4000
-gravity|じゅうりょくのまじん|d|l|cosmic|roar|pool|r:5 slow:3000 weak:4000 soft:4000
-despair|ぜつぼうのとばり|d|m|dark|float|cage|r:5 stun:1000 weak:5000 soft:5000 seal:3000
+suna|すなのおおあな|d|e|earth|spin|vortex+rise*antlion|r:4 pull:8 slow:2500
+abyss|ならくのて|d|l|dark|stomp|hands*dhand|r:4.5 stun:900 soft:4000
+silence|せいじゃくのかね|d|l|light|shake|rattle*bell+press|r:5 seal:5000 weak:4000
+gravity|じゅうりょくのまじん|d|l|cosmic|roar|loom*majin+press|r:5 slow:3000 weak:4000 soft:4000
+despair|ぜつぼうのとばり|d|m|dark|float|shroud+pop*skull|r:5 stun:1000 weak:5000 soft:5000 seal:3000
 `;
 
 // 属性: 演出の色、ブロック、粒子、音
@@ -505,7 +510,7 @@ const ELEMENTS = {
   fire: { name: "炎", rgb: [255, 120, 40], blocks: ["Magma", "Orange Neon"], tex: "generic_2", cast: "fireBurn", hit: "lowDrum1" },
   water: { name: "水", rgb: [70, 150, 255], blocks: ["Light Blue Glass", "Blue Neon"], tex: "bubble", cast: "waterEnter1", hit: "splash1" },
   ice: { name: "氷", rgb: [170, 225, 255], blocks: ["Ice", "Light Blue Neon"], tex: "snowflake", cast: "snow1", hit: "glass1" },
-  thunder: { name: "雷", rgb: [255, 240, 90], blocks: ["Yellow Neon", "White Neon"], tex: "glint", cast: "zapAccent2", hit: "zapAccent1" },
+  thunder: { name: "雷", rgb: [255, 240, 90], blocks: ["Yellow Neon", "Block of Gold"], tex: "glint", cast: "zapAccent2", hit: "zapAccent1" },
   grass: { name: "草", rgb: [110, 210, 80], blocks: ["Maple Leaves", "Lime Neon"], tex: "pixel_puff_6", cast: "grass1", hit: "grass3" },
   rock: { name: "岩", rgb: [170, 165, 155], blocks: ["Messy Stone", "Stone"], tex: "square_particle", cast: "stone1", hit: "stone3" },
   earth: { name: "地", rgb: [190, 140, 80], blocks: ["Dirt", "Sand"], tex: "square_particle", cast: "gravel1", hit: "lowDrum2" },
@@ -532,7 +537,7 @@ for (const line of MOVE_TABLE.trim().split("\n")) {
   if (c[3] !== code || code === "l" || code === "m") mv.only = true;
   for (const part of c[7] ? c[7].split(" ") : []) {
     const kv = part.split(":");
-    mv[kv[0]] = kv[0] === "i" ? kv[1] : kv[0] === "hot" ? kv[1].split(",").map(Number) : Number(kv[1]);
+    mv[kv[0]] = kv[0] === "w" ? kv[1] : kv[0] === "hot" ? kv[1].split(",").map(Number) : Number(kv[1]);
   }
   const attack = mv.type === "phys" || mv.type === "spec";
   mv.spec = mv.type === "spec";
@@ -553,7 +558,7 @@ function moveText(k) {
   const mv = CFG.moves[k], sec = function (ms) { return Math.round(ms / 100) / 10 + "秒"; }, pct = function (n) { return Math.round(n * 100) + "%"; };
   const head = [{ phys: "物理", spec: "特殊", support: "サポート", hinder: "妨害" }[mv.type] + " / " + ELEMENTS[mv.el].name], fx = [];
   if (mv.power) head.push("威力" + Math.round(mv.scale * 100));
-  if (mv.type !== "support") head.push(mv.r ? "範囲" + mv.r : mv.type !== "phys" ? "遠距離" : mv.shape === "boulder" ? "投げ技" : "直接攻撃");
+  if (mv.type !== "support") head.push(mv.r ? "範囲" + mv.r : mv.type !== "phys" ? "遠距離" : /toss|rollby/.test(mv.shape) ? "投げ技" : "直接攻撃");
   head.push("待ち" + sec(mv.cdMs));
   const add = function (key, text) { if (mv[key]) fx.push(text); };
   if (mv.n > 1 && mv.power) fx.push(mv.n + "連続");
@@ -4070,6 +4075,20 @@ function livePos(id, last) {
   return pos;
 }
 
+// 絵を見せる向きを決める。平らな絵が真横を向いて線にならないよう、見ている人 (主人) の位置に合わせる
+//   af 技の向き, aF 技の向きに近くて絵が見える向き, aV 見ている人の正面。hF, hV はその向きの長さ1の矢印, v は視線の向き
+function aimView(c, to) {
+  const eye = c.O(), vx = (c.p0[0] + to[0]) / 2 - eye[0], vz = (c.p0[2] + to[2]) / 2 - eye[2], wide = 0.9;
+  const av = Math.hypot(vx, vz) > 0.6 ? Math.atan2(vz, vx) : Math.atan2(c.fz, c.fx);
+  c.af = Math.atan2(c.fz, c.fx);
+  const d = Math.atan2(sin(c.af - av), cos(c.af - av)), s = d < 0 ? -1 : 1;
+  c.aF = Math.abs(sin(d)) >= sin(wide) ? c.af : av + s * (Math.abs(d) < Math.PI / 2 ? wide : Math.PI - wide);
+  c.aV = av + s * Math.PI / 2;
+  c.hF = [cos(c.aF), sin(c.aF)];
+  c.hV = [cos(c.aV), sin(c.aV)];
+  c.v = [cos(av), sin(av)];
+}
+
 // 技1回分の情報。u = 相棒, t = 相手 (サポート技では null のこともある), demo = 「動きを見る」のとき true
 function makeCast(id, u, s, t, mv, x, demo) {
   const p = PL[id], session = demo ? p.demo : p.b, el = ELEMENTS[mv.el], p0 = u.pos.slice();
@@ -4091,19 +4110,19 @@ function makeCast(id, u, s, t, mv, x, demo) {
   c.d = Math.max(d, 1);
   c.fx = d > 0.1 ? (to[0] - p0[0]) / d : 0;
   c.fz = d > 0.1 ? (to[2] - p0[2]) / d : 1;
+  aimView(c, to);
   c.g = to.slice();                                              // 使った瞬間の相手の足元。範囲技はここに落ちるので、動けば避けられる
   c.C = function () { return mv.self ? c.U() : c.g; };           // 範囲技の中心
   c.K = function () { return mv.me && !demo ? c.O() : c.U(); };   // サポート技を出す足元。実演では、外から見えるようにモブの方へ出す
   c.w = function (a, f, r, y) { return [a[0] + c.fx * f - c.fz * r, a[1] + y, a[2] + c.fz * f + c.fx * r]; };   // 前, 右, 上へずらす
-  c.box = function (across, high, deep) { return Math.abs(c.fx) > Math.abs(c.fz) ? [deep, high, across] : [across, high, deep]; };
   c.wait = function (ms, fn) { later(ms, function () { if (c.live()) fn(); }); };
   return c;
 }
 
-// 部品を1つ足す。mat は属性の何番目のブロックか。trail を付けると通ったあとに粒子が残る
+// 部品を1つ足す。mat は属性の何番目のブロックか、ブロック名。size は関数でもよい (出す瞬間に決まる)。trail を付けると通ったあとに粒子が残る
 function put(c, at, ms, size, mat, path, trail) {
   c.len = Math.max(c.len, at + ms);
-  SCENE.push({ c: c, at: c.begin + at, ms: ms, size: size, mat: mat, path: path, trail: !!trail, mesh: null, ghost: false });
+  SCENE.push({ c: c, at: c.begin + at, ms: ms, size: size, mat: mat, path: path, trail: !!trail, mesh: null, ghost: false, tries: 0 });
 }
 function act(c, at, ms, run, end) {
   c.len = Math.max(c.len, at + ms);
@@ -4129,22 +4148,23 @@ function sceneTick() {
       if (k >= 1) return false;
       if (api.isNearInterrupt()) return "late";       // 時間が足りないtickは動かさず、次のtickで先に動かす
       const pos = s.path(k);
-      if (s.mesh) placeMesh(s.mesh, pos);
+      if (s.mesh) placePart(s, pos);
       else if (!s.ghost && made < F.madePerTick) {
         if (alive < F.maxMeshes && total < F.maxTotal && (mine[s.c.id] || 0) < F.perPlayer) {
-          const blocks = s.c.el.blocks;
-          s.mesh = makeMesh(s.c.group, "BloxdBlock", { blockName: typeof s.mat === "string" ? s.mat : blocks[s.mat % blocks.length], size: s.size }, pos);
+          const blocks = s.c.el.blocks, size = typeof s.size === "function" ? s.size() : s.size;
+          s.mesh = s.text ? wordMesh(s, pos) : makeMesh(s.c.group, "BloxdBlock", { blockName: typeof s.mat === "string" ? s.mat : blocks[s.mat % blocks.length], size: squareSize(size, pos) }, pos);
+          if (s.mesh && !s.text) placePart(s, pos);
         }
         if (s.mesh) {
           alive++; total++; made++;
           mine[s.c.id] = (mine[s.c.id] || 0) + 1;
           if (s.c.demo) onlyFor(s.mesh, s.c.id);
-        } else s.ghost = true;
+        } else if (++s.tries > 3) s.ghost = true;      // 空きがないときは少し待ってから粒子に切り替える
       }
-      if (s.trail || s.ghost) {
+      if (s.trail || (s.ghost && !s.text)) {
         if (!s.puffAt || now >= s.puffAt) {
           s.puffAt = now + (s.trail ? 120 : 240);
-          puff(pos, s.c.el, s.trail ? 5 : 3, 0.24, 0.1);
+          puff(pos, s.c.el, s.trail ? 7 : 3, s.trail ? 0.34 : 0.24, s.trail ? 0.2 : 0.1);
         }
       }
       return true;
@@ -4338,753 +4358,2761 @@ const ACTS = {
   },
 };
 
-// ---------- 演出の形 (80種) ----------
-// (c, t) = 技の情報と、始める時刻。当たる時刻の一覧を返す
-const ICONS = {     // サポート技の絵。上の段から順に、# が主な色、o が2番目の色
-  up: ["..#..", ".###.", "#.#.#", "..#..", "..#.."],
-  moon: [".##.", "##..", "#...", "##..", ".##."],
-  bolt: ["..##", ".##.", "####", ".##.", "##.."],
-  wing: ["#...#", "##.##", "#####", ".#o#."],
-  note: [".###", ".#.#", ".#.#", "##.#", "##.."],
-  shield: ["#####", "#o.o#", "#.o.#", ".#.#.", "..#.."],
-  crown: ["#.#.#", "#####", "#o#o#", "#####"],
+// ---------- 物の絵 ----------
+// 技名に出てくる物を、文字のドット絵で書いたもの。1文字目の行が名前、そのあとが上から見た目どおりの絵 (右向き)。
+// "+" から下は、手前に重ねる模様。同じ色の四角はまとめて1つの部品にするので、部品の数は見た目より少ない。
+// e と E は技の属性の色になる。絵を足したら、MOVE_TABLE の「動き*名前」で使える
+const ART_COLORS = {
+  w: "White Concrete", W: "White Neon", k: "Black Concrete", K: "Obsidian", s: "Light Gray Concrete", S: "Gray Concrete", I: "Block of Iron",
+  r: "Red Concrete", R: "Red Neon", o: "Orange Concrete", O: "Orange Neon", y: "Yellow Concrete", Y: "Yellow Neon", d: "Block of Gold", a: "Magma",
+  g: "Green Concrete", G: "Lime Concrete", L: "Lime Neon", l: "Maple Leaves", b: "Blue Concrete", B: "Light Blue Concrete", C: "Light Blue Neon", c: "Cyan Neon",
+  p: "Purple Concrete", P: "Purple Neon", m: "Pink Concrete", M: "Pink Neon", n: "Brown Concrete", t: "Smooth Sandstone", u: "Dirt",
 };
-function splash(c, t, at, n, r) {      // 当たった所からかけらが飛び散る
+const ART_TEXT = `
+fist
+...eeeee.
+eeeeeeeee
+eeeeeeeee
+eeeeeeeee
+eeeeeeeee
+eeeeeeeee
+...eeeee.
++
+.........
+.....kkkk
+.........
+.....kkkk
+.........
+.....kkkk
+.........
+
+knuckle
+..eee..
+..eee..
+.eeeee.
+eeeeeee
+eeeeeee
+eeeeeee
+eeeeeee
++
+..www..
+.......
+.......
+.......
+.k.k.k.
+.k.k.k.
+.k.k.k.
+
+palm
+e.e.e.e...
+e.e.e.e...
+e.e.e.e...
+e.e.e.e...
+eeeeeee.ee
+eeeeeee.ee
+eeeeeeeeee
+eeeeeeeee.
+.eeeeee...
+..wwww....
+
+hand
+.....ttttttt
+wwwtttttttt.
+wwwttttttttt
+wwwtttttttt.
+.....tt.....
+.....tt.....
+
+dhand
+W.W.W
+E.E.E
+E.E.E
+E.E.E
+EEEEE
+EEEEE
+.eee.
+.eee.
+.eee.
+
+boot
+wwww.....
+rrrr.....
+rrrr.....
+rrrr.....
+rrrrrrr..
+rrrrrrrrr
+rrrrrrrrr
+kkkkkkkkk
+
+shoe
+rrrr....
+rrrrww..
+rrrrrrrr
+wwwwwwww
+
+foot
+...ttttt......
+...ttttt......
+...ttttt......
+...tttttt.....
+..ttttttttt...
+.tttttttttttt.
+tttttttttttttt
+tttttttttttttt
++
+..............
+..............
+..............
+..............
+..............
+...........kww
+.........k.kww
+..............
+
+tail
+.......nnnww.
+nnnnnnnnnnwww
+nnnnnnnnnnwww
+.......nnnww.
+
+ftail
+.........O...
+........OOO..
+oooooooOOYYO.
+oooooooOOYYOO
+........OOO..
+
+bird
+..rrr.....
+..www.....
+.wwwww....
+.wwwwwyyyy
+.wwwwwyyyy
+.wwwww....
+.wwwww....
++
+..........
+..........
+...kk.....
+...kk.....
+..........
+..........
+..........
+
+rear
+....ww....
+..nnnnnn..
+.nnnnnnnn.
+nnnnnnnnnn
+nnnnnnnnnn
+.nnnnnnnn.
+.ttt..ttt.
++
+..........
+....ww....
+....ww....
+..........
+..........
+..........
+..........
+
+boulder
+..eeeee..
+.eeeeeee.
+eeeeeeeee
+eeeeeeeee
+eeeeeeeee
+eeeeeeeee
+eeeeeeeee
+.eeeeeee.
+..eeeee..
++
+.........
+...EE....
+.........
+.......E.
+.EE......
+.EE...E..
+.........
+....EE...
+.........
+
+jaw
+.eeeeeeeee.
+eeeeeeeeeee
+eeeeeeeeeee
+rrrrrrrrrrr
+ww.w.w.w.ww
+ww.......ww
+.w.......w.
+
+fangs
+...eeeee...
+.eeeeeeeee.
+eeeeeeeeeee
+eeeeeeeeeee
+.ww.....ww.
+.ww.....ww.
+.w.......w.
+.w.......w.
++
+...........
+...........
+..L.....L..
+...........
+...........
+...........
+...........
+...........
+
+doomjaw
+K.........K
+KK..KKK..KK
+KKKKKKKKKKK
+KKKKKKKKKKK
+rrrrrrrrrrr
+ww.w.w.w.ww
+ww.......ww
+.w.......w.
++
+...........
+...........
+.RR.....RR.
+..R.....R..
+...........
+...........
+...........
+...........
+
+dragonU
+dd.dd.........
+.dddd.........
+.eeeeeee......
+eeeeeeeeeeee..
+eeeeeeeeeeeeee
+eeeeeeeeeeeeee
+....w..w..w..w
++
+..............
+..............
+..............
+.....YY.....k.
+.....YY.......
+..............
+..............
+
+dragonL
+...w..w..w..w.
+eeeeeeeeeeeee.
+eeeeeeeeeeeee.
+.eeeeeeee.....
+
+dhead
+dd.dd.......
+.dddd.......
+.eeeeeeee...
+eeeeeeeeeeee
+eeeeeeeeeeee
+eeeeew.w.w.w
+eeeeeeeeeee.
+.eeeeeee....
++
+............
+............
+............
+.....YY.....
+.....YY.....
+............
+............
+............
+
+shead
+..EEEEE....
+.EEEEEEEEE.
+EEEEEEEEEEE
+EEEEEEEEEEE
+.EEEEEEEE..
++
+...........
+.....kk....
+.....kk....
+...........
+...........
+
+clod
+..nnn..
+.nnnnn.
+nnnnnnn
+nnnnnnn
+nnnnnnn
+.nnnnn.
+..nnn..
++
+.......
+..u....
+.......
+....uu.
+.u..uu.
+.......
+.......
+
+snowball
+..www..
+.wwwww.
+wwwwwww
+wwwwwww
+wwwwwww
+.wwwww.
+..www..
++
+.......
+..B....
+.......
+.......
+....BB.
+.......
+.......
+
+lavaball
+..aaa..
+.aaaaa.
+aaaaaaa
+aaaaaaa
+aaaaaaa
+.aaaaa.
+..aaa..
++
+.......
+..YY...
+.......
+.O..YY.
+.O.....
+...OO..
+.......
+
+shadow
+..KKK..
+.KKKKK.
+KKKKKKK
+KKKKKKK
+KKKKKKK
+.KKKKK.
++
+.......
+.......
+.WW.WW.
+.WW.WW.
+.......
+.......
+
+branch
+.....GG.......
+.....GGn..GG..
+.......n..GG..
+nnnnnnnnnnnnnn
+nnnnnnnnnnnn..
+...n..........
+..GGG.........
+
+talon
+nnnnnnn....
+nnnnnnnnIII
+nnnnnnn....
+nnnnnnnnIII
+nnnnnnn....
+nnnnnnnnIII
+nnnnnnn....
+
+belly
+..ttttt..
+.ttttttt.
+ttttttttt
+ttttttttt
+ttttttttt
+ttttttttt
+ttttttttt
+.ttttttt.
+..ttttt..
++
+.........
+.........
+..wwwww..
+..wwwww..
+..wwwww..
+..wwwww..
+..wwwww..
+.........
+.........
++
+.........
+.........
+.........
+.........
+....k....
+.........
+.........
+.........
+.........
+
+mole
+...nnnnn...
+..nnnnnnn..
+..nnnnnnn..
+..nnnnnnn..
+..nnnnnnn..
+.nnnnnnnnn.
+mmnnnnnnnmm
+mmnnnnnnnmm
+.nnnnnnnnn.
++
+...........
+...........
+...k...k...
+....mmm....
+....mmm....
+....www....
+...........
+...........
+...........
+
+needle
+PP..........
+PPPPPPPP....
+PPPPPPPPMMMM
+PPPPPPPP....
+PP..........
+
+lance
+.....EE.......
+nnnnnEEEEE....
+nnnnnEEEEEEEWW
+nnnnnEEEEE....
+.....EE.......
+
+ingot
+SSSSSSS
+SSSSSSS
+SSSSSSS
+SSSSSSS
+SSSSSSS
+SSSSSSS
+SSSSSSS
++
+.......
+.IIIII.
+.IIIII.
+.IIIII.
+.IIIII.
+.IIIII.
+.......
++
+.......
+.k...k.
+.......
+.......
+.......
+.k...k.
+.......
+
+shear
+rrr..........
+r.r..........
+rrrrr........
+...rrIIIIIII.
+.....IIIIIIII
+
+wheel
+...nnnnn...
+..nnnnnnn..
+.nnnnnnnnn.
+nnnnnnnnnnn
+nnnnnnnnnnn
+nnnnnnnnnnn
+nnnnnnnnnnn
+nnnnnnnnnnn
+.nnnnnnnnn.
+..nnnnnnn..
+...nnnnn...
++
+...........
+...........
+...ttttt...
+..ttttttt..
+..ttttttt..
+..ttttttt..
+..ttttttt..
+..ttttttt..
+...ttttt...
+...........
+...........
++
+...........
+...........
+.....n.....
+.....n.....
+.....n.....
+..nnnnnnn..
+.....n.....
+.....n.....
+.....n.....
+...........
+...........
+
+horn
+...W...
+...W...
+..ddW..
+..WWW..
+..WWd..
+.WddW..
+.WWWWW.
+.ddWWW.
+.WWWWdd
+WWWWWWW
+
+ironball
+.........I....
+........kkkk..
+SSSSSSSkkkkkk.
+.......kkkkkkI
+.......kkkkkk.
+........kkkk..
+.........I....
++
+..............
+..............
+I.I.I.I.......
+..............
+..............
+..............
+..............
+
+paw
+..ee...ee..
+..ee...ee..
+ee.......ee
+ee..eee..ee
+..eeeeeee..
+.eeeeeeeee.
+.eeeeeeeee.
+..eee.eee..
+
+leaf
+...GGG....
+.GGGGGGG..
+nnggggggGG
+.GGGGGGG..
+...GGG....
+
+petal
+mm.mm
+mmmmm
+mmmmm
+.mmm.
+..m..
+
+snowman
+....kkk....
+....kkk....
+..kkkkkkk..
+...wwwww...
+...wwwww...
+...wwwww...
+..rrrrrrr..
+.wwwwwwwww.
+wwwwwwwwwww
+wwwwwwwwwww
+wwwwwwwwwww
+.wwwwwwwww.
++
+...........
+...........
+...........
+....k.k....
+.....oo....
+...........
+...........
+.....k.....
+...........
+.....k.....
+...........
+...........
+
+moon
+...yyyyy...
+..yyyyyyy..
+.yyyyyyyyy.
+yyyyyyyyyyy
+yyyyyyyyyyy
+yyyyyyyyyyy
+yyyyyyyyyyy
+yyyyyyyyyyy
+.yyyyyyyyy.
+..yyyyyyy..
+...yyyyy...
++
+...........
+...........
+...dd......
+...dd......
+.......d...
+...........
+.dd........
+......ddd..
+......ddd..
+...........
+...........
+
+swallow
+..WW......
+...WWW....
+W...WWW...
+WWWddddddY
+W...WWW...
+...WWW....
+..WW......
+
+sickle
+....GGGGG..
+..GGGGGGGGG
+.GGG.....GG
+.GGG......G
+GGG........
+GGG........
+gg.........
+gg.........
+
+hammer
+........EEEEE
+........eeeee
+........eeeee
+nnnnnnnneeeee
+nnnnnnnneeeee
+........eeeee
+........eeeee
+........EEEEE
+
+moonmallet
+.........yyy.
+........yyyyy
+........yyyyy
+nnnnnnnnyyyyy
+nnnnnnnnyyyyy
+........yyyyy
+........yyyyy
+.........yyy.
++
+.............
+.............
+.........dd..
+.............
+.............
+..........dd.
+.............
+.............
+
+ninja
+..kkk..
+..RkR..
+.PPPPP.
+kkkkkkk
+..kkk..
+.kk.kk.
+.k...k.
+
+tough
+.rrrrrrrrr.
+.rrrrrrrrrr
+.ttttttttt.
+.ttttttttt.
+.ttttttttt.
+.ttttttttt.
+..ttttttt..
++
+.....w.....
+...........
+..kk...kk..
+...k...k...
+...........
+....www....
+...........
+
+phoenix
+.....OO........
+....OOOO.......
+....YOOOO......
+.....YOOOO..R..
+YY...OOOORRRRR.
+.YYY.OORRRRRkRd
+...YRRRRRRRRR..
+.YYY.RRRRRR....
+YY.....dd......
+
+sword
+....dd.........
+....ddWWWWWWWW.
+nnnnddWWWWWWWWW
+....ddWWWWWWWW.
+....dd.........
++
+...............
+...............
+......BBBBBBB..
+...............
+...............
+
+anchor
+..........SSS..
+............SSS
+.......SS....SS
+.......SS....SS
+nnnnnnnSSSSSSSS
+.......SS....SS
+.......SS....SS
+............SSS
+..........SSS..
+
+volcano
+.....aaa.....
+....aaaaa....
+....nnnnn....
+...nnnnnnn...
+..nnnnnnnnn..
+..nnnnnnnnn..
+.nnnnnnnnnnn.
+nnnnnnnnnnnnn
+nnnnnnnnnnnnn
++
+.............
+.............
+.....O.......
+.....O..O....
+....OO..O....
+........O....
+...O....O....
+...O.........
+.............
+
+shower
+....sss....
+....sss....
+...sssss...
+.sssssssss.
+sssssssssss
+SSSSSSSSSSS
+
+flame
+...R...
+..RR...
+..RRR..
+.RRRRR.
+RRRRRRR
+RRRRRRR
+.RRRRR.
++
+.......
+.......
+...O...
+..OOO..
+..OYO..
+..YYY..
+.......
+
+torch
+......kkkY
+kkkkkkkkkY
+kkkkkkkkkY
+......kkkY
+
+note
+..eeeeee
+..eeeeee
+..e....e
+..e....e
+eee..eee
+eee..eee
+
+star
+....E....
+...EEE...
+...EEE...
+EEEEEEEEE
+.EEEEEEE.
+..EEEEE..
+..EEEEE..
+.EEE.EEE.
+.EE...EE.
+
+ystar
+....Y....
+...YYY...
+...YYY...
+YYYYYYYYY
+.YYYYYYY.
+..YYYYY..
+..YYYYY..
+.YYY.YYY.
+.YY...YY.
+
+gear
+...ss.ss...
+.sssssssss.
+.sssssssss.
+sssssssssss
+.sssssssss.
+sssssssssss
+.sssssssss.
+.sssssssss.
+...ss.ss...
++
+...........
+...........
+...........
+....kkk....
+....kkk....
+....kkk....
+...........
+...........
+...........
+
+spike
+...E...
+...e...
+..eee..
+..eee..
+.eeeee.
+.eeeee.
+eeeeeee
+eeeeeee
+
+acorn
+...n...
+.nnnnn.
+nnnnnnn
+nnnnnnn
+.ooooo.
+.ooooo.
+..ooo..
+...o...
+
+spiral
+eeeeeeeee
+e.......e
+e.eeeee.e
+e.e...e.e
+e.e.e.e.e
+e.e.eee.e
+e.e.....e
+e.eeeeeee
+e........
+
+cloud
+...wwww....
+.wwwwwwww..
+wwwwwwwwwww
+wwwwwwwwwww
+.wwwwwwwww.
+
+ecloud
+...eeee....
+.eeeeeeee..
+eeeeeeeeeee
+eeeeeeeeeee
+.eeeeeeeee.
+
+megaphone
+.........ww
+.......rrww
+.....rrrrww
+ssrrrrrrrww
+ssrrrrrrrww
+.....rrrrww
+...n...rrww
+...n.....ww
+
+gun
+kkkkkkkkkS
+kkkkkkkkkS
+nnn.k.....
+nnnkk.....
+nnn.......
+
+coin
+..ddd..
+.ddddd.
+ddddddd
+ddddddd
+ddddddd
+.ddddd.
+..ddd..
++
+.......
+...Y...
+..YYY..
+..YYY..
+..YYY..
+...Y...
+.......
+
+board
+...........rr.
+yyyyyyyyyyyyyy
+.rrrrrrrrrrr..
+
+bwing
+.....EEE
+...EEEEE
+.EEEEEEE
+EEEEEEE.
+EEEEEE..
+.EEEE...
+..EEE...
+...EE...
+....E...
++
+........
+.....Y..
+....YY..
+........
+........
+..YY....
+........
+........
+........
+
+wing
+......www
+...wwwwww
+.wwwwwwww
+wwwwwwww.
+wwwwwww..
+wwwww....
+.www.....
+
+arrow
+r.........O..
+rnnnnnnnnOYO.
+r.........O..
+
+planet
+...eeeee...
+..eeeeeee..
+..eeeeeee..
+..eeeeeee..
+..eeeeeee..
+...eeeee...
++
+...........
+...........
+YYYYYYYYYYY
+...........
+...........
+...........
+
+cannon
+...sssssssk
+..ssssssssk
+..ssssssssk
+..ssssssssk
+...sssssssk
+..nnn......
+.nnnnn.....
+.nnnnn.....
+..nnn......
++
+...........
+....d...d..
+....d...d..
+....d...d..
+...........
+...........
+...k.......
+...........
+...........
+
+mic
+.sss.
+sssss
+sssss
+.sss.
+.kkk.
+..k..
+..k..
+..k..
+
+pompom
+..MMM..
+.MMMMM.
+MMMMMMM
+MMMMMMM
+MMMMMMM
+.MMMMM.
+..MMM..
++
+.......
+..w....
+....w..
+.w.....
+...w.w.
+.......
+.......
+
+shell
+...ggggg...
+..ggggggg..
+.ggggggggg.
+.ggggggggg.
+nnnnnnnnnnn
+tttttttttt.
+.tt....tt..
++
+...........
+.....G.....
+...G...G...
+..G..G..G..
+...........
+...........
+...........
+
+cup
+......rr.
+.....r...
+wwwwwwwww
+wBBBBBBBw
+wBBBBBBBw
+.wBBBBBw.
+.wBBBBBw.
+.wwwwwww.
+
+brave
+RR.......RR
+RRRR...RRRR
+..RRR.RRR..
+.wwww.wwww.
+.wwww.wwww.
+.wwww.wwww.
++
+...........
+...........
+...........
+...kk.kk...
+...kk.kk...
+...kk.kk...
+
+rabbit
+....w.w...
+....w.w...
+....w.w...
+...wwwww..
+...wwwwww.
+.wwwwwww..
+wwwwwwww..
+wwwwwwww..
+.ww...ww..
++
+..........
+..........
+..........
+......r...
+........m.
+..........
+..........
+..........
+..........
+
+donut
+..ttttt..
+.ttttttt.
+ttttttttt
+ttttttttt
+ttttttttt
+.ttttttt.
+..ttttt..
++
+.........
+..mmmmm..
+.mmmmmmm.
+.mmmmmmm.
+.mmmmmmm.
+..mmmmm..
+.........
++
+.........
+...Y.....
+......B..
+..L.kk...
+....kk.Y.
+...B.....
+.........
+
+gym1
+t..nn..t
+b..tt..b
+bb.tt.bb
+.bbbbbb.
+..bbbb..
+..bbbb..
+..kkkk..
+..k..k..
+..k..k..
+
+gym2
+...nn...
+...tt...
+...tt...
+tbbbbbbt
+..bbbb..
+..bbbb..
+..kkkk..
+.kk..kk.
+kk....kk
+
+herb
+..GG.GG..
+.GGGgGGG.
+GG.GgG.GG
+...GgG...
+....g....
+.ooooooo.
+.ooooooo.
+..ooooo..
+..ooooo..
+
+wand
+.........Y...
+........YYY..
+nnnnnnnYYYYYY
+........YYY..
+.........Y...
+
+buckler
+ddddddddd
+deeeeeeed
+deeeeeeed
+deeeeeeed
+deeeeeeed
+.deeeeed.
+..deeed..
+...ddd...
++
+.........
+....W....
+....W....
+..WWWWW..
+....W....
+....W....
+.........
+.........
+
+fuelcan
+.kkkkk.yy
+.k...k.y.
+.rrrrrrr.
+rrrrrrrrr
+rrrrrrrrr
+rrrrrrrrr
+rrrrrrrrr
++
+.........
+.........
+.........
+..Y......
+.YYY.....
+.YYY.....
+.........
+
+pitcher
+wwwwwww...
+.wwwww.ww.
+.wwwww..w.
+.wwwww..w.
+.wwwwwww..
+..www.....
++
+..........
+.BBBBB....
+.BBBBB....
+.BBBBB....
+..........
+..........
+
+alarm
+.dd.....dd.
+dddd.s.dddd
+...rrrrr...
+..rrrrrrr..
+.rrrrrrrrr.
+.rrrrrrrrr.
+.rrrrrrrrr.
+..rrrrrrr..
+...rrrrr...
+..rr...rr..
++
+...........
+...........
+...........
+....www....
+...wwwww...
+...wwwww...
+...wwwww...
+....www....
+...........
+...........
++
+...........
+...........
+...........
+.....k.....
+.....k.....
+.....kk....
+...........
+...........
+...........
+...........
+
+heart
+.ee...ee.
+eeee.eeee
+eeeeeeeee
+eeeeeeeee
+.eeeeeee.
+..eeeee..
+...eee...
+....e....
++
+.........
+.WW......
+.W.......
+.........
+.........
+.........
+.........
+.........
+
+bow
+rr.......rr
+rrrr...rrrr
+rrrrrMrrrrr
+rrrrrMrrrrr
+rrrr...rrrr
+rr..r.r..rr
+...rr.rr...
+..rr...rr..
+
+clover
+.ggg.ggg.
+gggg.gggg
+gggggGggg
+.ggg.ggg.
+gggg.gggg
+gggg.gggg
+.ggg.ggg.
+....g....
+....gg...
+
+soul
+..C......
+...CC....
+...CCCC..
+..CCCCCC.
+.CCCCCCCC
+.CCCCCCCC
+.CCCCCCCC
+..CCCCCC.
++
+.........
+.........
+.........
+....WWW..
+...WWWWW.
+...WkWkW.
+....WWW..
+.........
+
+bell
+....nn....
+....nn....
+...dddd...
+..dddddd..
+..dddddd..
+..dddddd..
+.dddddddd.
+dddddddddd
+....kk....
++
+..........
+..........
+..........
+...WW.....
+...W......
+..........
+..........
+..........
+..........
+
+glove
+...rrrrrr.
+..rrrrrrrr
+wwrrrrrrrr
+wwrrrrrrrr
+wwrrrrrrr.
+...rrrrr..
++
+..........
+..........
+..........
+....RRR...
+....RRR...
+..........
+
+tree
+....lllll....
+..lllllllll..
+.lllllllllll.
+lllllllllllll
+lllllllllllll
+.lllllllllll.
+...llnnnll...
+.....nnn.....
+.....nnn.....
+.....nnn.....
+....nnnnn....
+..nnnnnnnnn..
++
+.............
+....GG.......
+..GG....GG...
+.......d.....
+...d......d..
+.GG...GG.....
+.............
+.............
+.............
+.............
+.............
+.............
+
+crown
+d...d...d
+d...d...d
+dd.ddd.dd
+ddddddddd
+ddddddddd
+ddddddddd
++
+.........
+.........
+.........
+.........
+.R..C..R.
+.........
+
+castle
+.r....r....r.
+.rr...rr...rr
+.k....k....k.
+I.I.I.I.I.I.I
+III.IIIII.III
+IIIIIIIIIIIII
+IIIIIIIIIIIII
+IIIIIIIIIIIII
+IIIIIIIIIIIII
++
+.............
+.............
+.............
+.............
+.............
+.k....k....k.
+.............
+.....nnn.....
+.....nnn.....
+
+prayer
+....tt....
+....tt....
+...tttt...
+...tttt...
+...tttt...
+..tttttt..
+..tttttt..
+..wwwwww..
+.wwwwwwww.
+wwwwwwwwww
++
+..........
+..........
+....k.....
+....k.....
+....k.....
+....k.....
+..........
+..........
+..........
+..........
+
+angel
+.ddddd.
+.......
+..yyy..
+..ttt..
+..ttt..
+.wwwww.
+twwwwwt
+..www..
+.wwwww.
+.wwwww.
+wwwwwww
+wwwwwww
++
+.......
+.......
+.......
+..k.k..
+.......
+.......
+.......
+..ddd..
+.......
+.......
+.......
+.......
+
+lion
+..oooooooo..
+.oooooooooo.
+oooooooooooo
+oooooooooooo
+oooooooooooo
+oooooooooooo
+oooooooooooo
+oooooooooooo
+.oooooooooo.
+..oooooooo..
++
+............
+............
+..yyyyyyyy..
+..yyyyyyyy..
+..yyyyyyyy..
+..yyyyyyyy..
+..yrrrrrry..
+..yrrrrrry..
+..yyyyyyyy..
+............
++
+............
+............
+............
+...kk..kk...
+............
+.....kk.....
+...w....w...
+............
+............
+............
+
+feather
+..wwwwwwww.
+nnwwwwwwwww
+..wwwwwwww.
+
+eyes
+kkkkk.kkkkk
+wwwww.wwwww
+wwwww.wwwww
+.www...www.
++
+...........
+..rr...rr..
+..rr...rr..
+...........
+
+nosign
+..rrrrr..
+.rrrrrrr.
+rrrrrrrrr
+rrrrrrrrr
+rrrrrrrrr
+.rrrrrrr.
+..rrrrr..
+....s....
+....s....
+....s....
++
+.........
+.........
+.........
+.wwwwwww.
+.........
+.........
+.........
+.........
+.........
+.........
+
+weight
+.....kk.....
+....k..k....
+...kkkkkk...
+..kkkkkkkk..
+..kkkkkkkk..
+.kkkkkkkkkk.
+.kkkkkkkkkk.
+kkkkkkkkkkkk
+kkkkkkkkkkkk
++
+............
+............
+............
+............
+...wwwwww...
+......w.....
+...wwwwww...
+......w.....
+............
+
+magnet
+.rrrrrrrww
+rrrrrrrrww
+rrr.......
+rrr.......
+bbb.......
+bbb.......
+bbbbbbbbww
+.bbbbbbbww
+
+ghost
+...wwwww...
+..wwwwwww..
+.wwwwwwwww.
+wwwwwwwwwww
+wwwwwwwwwww
+.wwwwwwwww.
+.wwwwwwwww.
+.ww.www.ww.
+.w...w...w.
++
+...........
+...........
+...kk.kk...
+...kk.kk...
+...........
+....rrr....
+....rrr....
+...........
+...........
+
+cuffs
+.WWWW...WWWW.
+W....W.W....W
+W....WdW....W
+W....W.W....W
+.WWWW...WWWW.
+
+thief
+.....kkkkk.
+....kkkkkkk
+....ttttttt
+....ttttttt
+gg...ttttt.
+gggg.kkkkk.
+ggggkkkkkkk
+gggg.kkkkk.
+.gg..k...k.
++
+...........
+...........
+....kkkkkkk
+.....W...W.
+...........
+...........
+...........
+...........
+...........
+
+evileye
+...PPPPPPP...
+.PPPPPPPPPPP.
+PPPPPPPPPPPPP
+.PPPPPPPPPPP.
+...PPPPPPP...
++
+.............
+...wwwwwww...
+..wwwwwwwww..
+...wwwwwww...
+.............
++
+.............
+.....RRR.....
+.....RRR.....
+.....RRR.....
+.............
++
+.............
+......k......
+......k......
+......k......
+.............
+
+skull
+..wwwww..
+.wwwwwww.
+.wwwwwww.
+.wwwwwww.
+.wwwwwww.
+..wwwww..
+..w.w.w..
++
+.........
+.........
+..kk.kk..
+..kk.kk..
+....k....
+.........
+.........
+
+antlion
+n.......n
+nn.....nn
+nn.....nn
+.nn...nn.
+..nnnnn..
+.nnnnnnn.
+.nnnnnnn.
++
+.........
+.........
+.........
+.........
+..R...R..
+.........
+.........
+
+majin
+kk........kk
+.kk.pppp.kk.
+..kpppppppk.
+...pppppp...
+...pppppp...
+...pppppp...
+.pppppppppp.
+pppppppppppp
+pp.pppppp.pp
+...pppppp...
+....pppp....
+.....pp.....
++
+............
+............
+............
+...YY..YY...
+............
+....wwww....
+............
+............
+............
+...dddddd...
+............
+............
+`;
+// 傾いた棒で作る絵。[中心x, 中心y, 長さ, 太さ, 色, 傾き(度)]
+const ART_RODS = {
+  flake: [[0, 0, 9, 0.9, "W", 0], [0, 0, 9, 0.9, "W", 60], [0, 0, 9, 0.9, "W", 120], [0, 0, 3.4, 3.4, "C", 45]],
+  sun: [[0, 0, 11, 1.2, "O", 0], [0, 0, 11, 1.2, "O", 45], [0, 0, 11, 1.2, "O", 90], [0, 0, 11, 1.2, "O", 135], [0, 0, 5, 5, "Y", 0], [0, 0, 5, 5, "Y", 45]],
+  zed: [[0, 3, 6, 1.4, "C", 0], [0, -3, 6, 1.4, "C", 0], [0, 0, 7.4, 1.4, "C", 45]],
+  spider: [[0, 0.6, 9, 0.6, "k", 25], [0, 0.6, 9, 0.6, "k", -25], [0, 0, 9, 0.6, "k", 60], [0, 0, 9, 0.6, "k", -60], [0, 0, 3.6, 3.6, "k", 0], [0, -2, 2.4, 2.4, "k", 0], [0, -2.4, 1.4, 0.7, "R", 0]],
+  sparkle: [[0, 0, 8, 0.8, "W", 0], [0, 0, 8, 0.8, "W", 90], [0, 0, 4, 0.8, "E", 45], [0, 0, 4, 0.8, "E", 135]],
+};
+const ART = {};
+for (const block of ART_TEXT.trim().split("\n\n")) {
+  const lines = block.split("\n");
+  ART[lines[0]] = lines.slice(1).join("\n").split("\n+\n").map(function (layer) { return layer.split("\n"); });
+}
+
+// 絵を四角の部品に分ける。結果は覚えておき、2回目からは計算しない。long = 1つの部品の最大の長さ (マス)
+const ART_PARTS = {};
+function artParts(name) {
+  if (ART_PARTS[name]) return ART_PARTS[name];
+  const out = { w: 9, h: 9, parts: [] }, long = CFG.fx.tilt ? 99 : 3;
+  if (ART_RODS[name]) {
+    ART_RODS[name].forEach(function (q, i) { out.parts.push({ x: q[0], y: q[1], w: q[2], h: q[3], ch: q[4], rot: q[5] * Math.PI / 180, z: i * 0.12 }); });
+    return ART_PARTS[name] = out;
+  }
+  const layers = ART[name];
+  out.h = layers[0].length;
+  out.w = layers[0][0].length;
+  layers.forEach(function (rows, z) {
+    const done = {};
+    for (;;) {      // まだ覆っていないマスを一番多く覆う、同じ色の四角を選ぶ
+      let best = null;
+      for (let y = 0; y < rows.length; y++) for (let x = 0; x < out.w; x++) {
+        const ch = rows[y][x];
+        if (ch === ".") continue;
+        let wide = Math.min(long, out.w - x), fresh = 0;
+        for (let h = 1; h <= long && y + h <= rows.length && wide; h++) {
+          let run = 0;
+          while (run < wide && rows[y + h - 1][x + run] === ch) run++;
+          if (!run) break;
+          wide = run;
+          fresh = 0;
+          for (let j = 0; j < h; j++) for (let i = 0; i < wide; i++) if (!done[(y + j) * 99 + x + i]) fresh++;
+          if (!best || fresh > best.fresh) best = { fresh: fresh, x: x, y: y, w: wide, h: h, ch: ch };
+        }
+      }
+      if (!best || !best.fresh) break;
+      for (let j = 0; j < best.h; j++) for (let i = 0; i < best.w; i++) done[(best.y + j) * 99 + best.x + i] = true;
+      out.parts.push({ x: best.x + best.w / 2 - out.w / 2, y: out.h / 2 - best.y - best.h / 2, w: best.w, h: best.h, ch: best.ch, rot: 0, z: z + out.parts.length * 0.03 });
+    }
+  });
+  return ART_PARTS[name] = out;
+}
+
+// ---------- 演出の部品 ----------
+// 部品の位置は [x, y, z] か [x, y, z, 横の向き, 傾き]。向きと傾きを使うと、長い棒1本で光線や斬撃を描ける
+const TILT = { on: CFG.fx.tilt };
+function spin3(p, yaw, roll) { return [p[0], p[1], p[2], yaw, roll || 0]; }
+function placePart(s, q) {
+  if (s.last && s.last.length === q.length && q.every(function (v, i) { return Math.abs(v - s.last[i]) < 0.004; })) return;      // 止まっている間は動かさない
+  if (q.length < 5 || !TILT.on) placeMesh(s.mesh, q);
+  else {
+    // メッシュは下端の中央が基準なので、傾けたときも中心が q に来るようにずらす
+    const h = MESH_HALF[s.mesh], out = h * sin(q[4]);
+    api.setPosition(s.mesh, q[0] + out * cos(q[3]), q[1] - h * cos(q[4]), q[2] - out * sin(q[3]));
+    if (!s.last || Math.abs(s.last[3] - q[3]) + Math.abs(s.last[4] - q[4]) > 0.01) {
+      try {
+        api.setEntityRotation(s.mesh, 0, q[3], q[4]);
+      } catch (e) {
+        if (!noteApiLimit(e)) TILT.on = false;
+      }
+    }
+  }
+  s.last = q;
+}
+// 傾けられないとき用: 一番近い90度の向きに合わせた大きさにする
+function squareSize(size, q) {
+  if (TILT.on || q.length < 5 || !Array.isArray(size)) return size;
+  const a = Math.abs(sin(q[4])) > 0.71 ? [size[1], size[0], size[2]] : size;
+  return Math.abs(sin(q[3])) > 0.71 ? [a[2], a[1], a[0]] : a;
+}
+
+// 絵を1つ出す。len = 一番長い辺の長さ (ブロック)。o.path(k) は { p 位置, r 傾き, y 横の回転, x ばらけ具合 } を返す
+//   o.ax, o.ay 位置の基準 (0〜1、左下が0), o.view 見ている人の正面に向ける (ないときは技の向き), o.flip 左右反転, o.vflip 上下反転
+//   o.front 見ている人のほうへ寄せる量。相手の体に絵が隠れないようにする
+function prop(c, at, ms, name, len, o) {
+  const a = artParts(name), cell = len / Math.max(a.w, a.h), base = -(o.view ? c.aV : c.aF);
+  const ax = ((o.ax === undefined ? 0.5 : o.ax) - 0.5) * a.w, ay = ((o.ay === undefined ? 0.5 : o.ay) - 0.5) * a.h, mx = o.flip ? -1 : 1, my = o.vflip ? -1 : 1, near = o.front === undefined ? 0.75 : o.front;
+  let seen = -1, m = null;
+  const now = function (k) {
+    if (k === seen) return m;
+    const q = o.path(k), yaw = base + (q.y || 0), r = q.r || 0;
+    seen = k;
+    return m = { p: off(q.p, -c.v[0] * near, 0, -c.v[1] * near), r: r, yaw: yaw, e: 1 + (q.x || 0), cr: cos(r), sr: sin(r), cy: cos(yaw), sy: sin(yaw) };
+  };
+  a.parts.forEach(function (part) {
+    const x0 = (part.x - ax) * mx * cell, y0 = (part.y - ay) * my * cell, tall = TILT.on && part.h > part.w;
+    const w = part.w * cell, h = part.h * cell, d = (o.deep || 2.2) * cell * (1 + part.z * 0.22), rot = part.rot * mx * my + (tall ? Math.PI / 2 : 0);
+    const mat = part.ch === "e" ? 0 : part.ch === "E" ? 1 : ART_COLORS[part.ch];
+    put(c, at, ms, tall ? [h, w, d] : [w, h, d], mat, function (k) {
+      const q = now(k), x = (x0 * q.cr - y0 * q.sr) * q.e, y = (x0 * q.sr + y0 * q.cr) * q.e;
+      return [q.p[0] + x * q.cy, q.p[1] + y, q.p[2] - x * q.sy, q.yaw, q.r + rot];
+    });
+  });
+}
+// 出るときは集まって形になり、消えるときははじける
+function form(k, inEnd, outStart) { return k < inEnd ? 1.6 * Math.pow(1 - k / inEnd, 2) : k > outStart ? (k - outStart) / (1 - outStart) * 1.5 : 0; }
+
+// a から b まで1本の棒。長さは len か、出す瞬間の距離
+function rod(c, at, ms, a, b, thick, mat, len) {
+  const ends = function (k) { return [typeof a === "function" ? a(k) : a, typeof b === "function" ? b(k) : b]; };
+  put(c, at, ms, function () { const q = ends(0); return [len || Math.max(0.1, dist(q[0], q[1])), thick, thick]; }, mat, function (k) {
+    const q = ends(k), dx = q[1][0] - q[0][0], dz = q[1][2] - q[0][2];
+    return spin3(mix(q[0], q[1], 0.5), -Math.atan2(dz, dx), Math.atan2(q[1][1] - q[0][1], Math.hypot(dx, dz)));
+  });
+}
+// ギザギザの稲妻。n 本の棒でつなぐ
+function jag(c, at, ms, a, b, thick, n, amp, seed) {
+  let pts = null;
+  const point = function (i) {
+    if (!pts) {
+      const p = typeof a === "function" ? a(0) : a, q = typeof b === "function" ? b(0) : b;
+      pts = [];
+      for (let j = 0; j <= n; j++) {
+        const w = j === 0 || j === n ? 0 : amp, s = j * 2.6 + (seed || 0) * 1.7;
+        pts.push(off(mix(p, q, j / n), sin(s) * w, cos(s * 1.3) * w * 0.7, cos(s) * w));
+      }
+    }
+    return pts[i];
+  };
+  times(n, function (i) { rod(c, at + i * 12, ms, function () { return point(i); }, function () { return point(i + 1); }, thick, i % 2 ? "White Neon" : 0); });
+}
+// 地面と平行な輪。すき間のない板でつなぐ
+function hoop(c, at, ms, n, wide, thick, mat, center, radius, height, turns) {
+  times(n, function (i) {
+    put(c, at, ms, [TAU * wide / n * 1.06, thick, thick], mat === null ? i : mat, function (k) {
+      const a = i * TAU / n + k * TAU * (turns || 0), r = radius(k);
+      return spin3(off(center(k), cos(a) * r, height(k, i), sin(a) * r), -a - Math.PI / 2, 0);
+    });
+  });
+}
+// 相手へ向けて立てた輪。音や風の輪に使う
+function tube(c, at, ms, n, wide, thick, mat, center, radius) {
+  times(n, function (i) {
+    const a = i * TAU / n;
+    put(c, at, ms, [TAU * wide / n * 1.06, thick, thick], mat, function (k) {
+      const r = radius(k);
+      return spin3(c.w(center(k), 0, cos(a) * r, sin(a) * r), -c.af - Math.PI / 2, a + Math.PI / 2);
+    });
+  });
+}
+// 見ている人の正面に描く弧。斬った跡に使う
+function arcCut(c, at, ms, center, R, a0, a1, n, thick, mats, delay) {
+  const L = Math.abs(a1 - a0) * R / n * 1.15;
+  times(n, function (i) {
+    const a = a0 + (a1 - a0) * (i + 0.5) / n, fat = thick * (0.45 + sin((i + 0.5) / n * Math.PI) * 0.75);
+    put(c, at + i * delay, ms, [L, fat, 0.16], mats[i % mats.length], function (k) {
+      const p = center(k), r = R * (1 + k * 0.12);
+      return spin3([p[0] + c.hV[0] * cos(a) * r, p[1] + sin(a) * r, p[2] + c.hV[1] * cos(a) * r], -c.aV, a + Math.PI / 2);
+    });
+  });
+}
+// 当たった瞬間の星形の閃光
+function flare(c, at, ms, center, R, mats) {
+  times(mats.length, function (i) {
+    const a = i * Math.PI / mats.length + 0.3;
+    put(c, at, ms, [R * (i % 2 ? 1.3 : 2), 0.2 + R * 0.07, 0.2], mats[i], function () { return spin3(center(), -c.aV, a); });
+  });
+}
+// 技の向き (F) か、見ている人から見て横 (V) に m、上に y ずらす
+function atF(c, p, m, y) { return [p[0] + c.hF[0] * m, p[1] + y, p[2] + c.hF[1] * m]; }
+function atV(c, p, m, y) { return [p[0] + c.hV[0] * m, p[1] + y, p[2] + c.hV[1] * m]; }
+
+// 大きな文字。{ 文字, 色, 大きさ (1文字の幅、ブロック) }
+function word(c, at, ms, text, color, size, path) {
+  if (!CFG.fx.words) return;
+  c.len = Math.max(c.len, at + ms);
+  SCENE.push({ c: c, at: c.begin + at, ms: ms, path: path, size: 0.02, text: { str: text, color: color, size: size }, mesh: null, ghost: false });
+}
+function wordMesh(s, pos) {
+  const e = makeMesh(s.c.group, "Box", { width: 0.02, height: 0.02, depth: 0.02, diffuseColor: s.c.el.rgb }, pos);
+  if (!e) return null;
+  const info = tagInfo(s.text.str, s.text.color, "rgba(0, 0, 0, 0)", s.text.size * s.text.str.length, 260);
+  if (s.c.demo) api.setOtherEntitySetting(s.c.id, e, "nameTagInfo", info);
+  else api.setTargetedPlayerSettingForEveryone(e, "nameTagInfo", info, true);
+  return e;
+}
+
+// 当たった相手を、少しの間だけ属性の色に染める
+const TINTS = {};
+function stain(id, rgb, ms) {
+  const until = api.now() + ms;
+  if (!id || (TINTS[id] || 0) > until) return;
+  TINTS[id] = until;
+  maybe("stain", function () { api.setTargetedPlayerSettingForEveryone(id, "overlayColour", "rgba(" + rgb.join(", ") + ", 0.55)", true); });
+  later(ms, function () {
+    if (TINTS[id] !== until) return;
+    delete TINTS[id];
+    if (PL[id] || UNITS[id]) maybe("stain", function () { api.setTargetedPlayerSettingForEveryone(id, "overlayColour", null, true); });
+  });
+}
+function shake(id, power, ms) { if (PL[id] && CFG.fx.shake > 0) maybe("shake", function () { api.shakePlayerCamera(id, Math.min(1, power * CFG.fx.shake), ms); }); }
+
+const RARE_NO = { common: 0, rare: 1, epic: 2, legendary: 3, mythic: 4 };
+// 撃つ前のため。レア度が高いほど派手になる
+function powerUp(c, start) {
+  const n = RARE_NO[c.mv.rarity] || 0;
+  if (n < 2) return;
+  const at = function () { return c.u.pos; };
+  hoop(c, 0, start + 120, 8, 1.5, 0.12, 1, at, function (k) { return 2.4 - 1.5 * easeOut(k); }, function (k) { return 0.1 + k * 0.5; }, 0.5);
+  if (n > 2) times(4, function (i) {
+    const a = i * TAU / 4;
+    put(c, i * 30, start + 100, [0.14, 2.6 + n * 0.3, 0.14], i, function (k) { const r = 1.5 - k; return off(at(), cos(a + k * 5) * r, 1.4, sin(a + k * 5) * r); });
+  });
+}
+// 当たった所の閃光と衝撃波。レア度が高いほど大きい
+function impact(c, t, center) {
+  const n = RARE_NO[c.mv.rarity] || 0, R = (0.85 + n * 0.22) * Math.min(1.4, c.size), ground = function () { const p = center(); return [p[0], c.g[1], p[2]]; };
+  flare(c, t, 190 + n * 20, center, R, n > 1 ? ["White Neon", 1, "White Neon", 1] : ["White Neon", 1, "White Neon"]);
+  if (n > 0) hoop(c, t, 380 + n * 40, 8, 1 + n * 0.55, 0.14 + n * 0.03, 1, ground, function (k) { return 0.4 + (1 + n * 0.7) * easeOut(k); }, function (k) { return 0.15 + arc(k, 0.3); });
+  if (n > 2) splash(c, t, center, 7, 2 + n * 0.3);
+  if (n > 3) hoop(c, t + 130, 480, 8, 3, 0.24, 0, ground, function (k) { return 0.4 + 4 * easeOut(k); }, function (k) { return 0.2 + arc(k, 0.9); });
+}
+
+// ---------- 動きと形 ----------
+// (c, t, a) = 技の情報、始める時刻、出す物の絵。当たる時刻の一覧を返す。MOVE_TABLE では「動き*絵」と書き、+ でつなぐ
+const ALL = null;      // hoop の mat に渡すと、属性のブロックを交互に使う
+function splash(c, t, at, n, r) {      // かけらが飛び散る
   times(n, function (i) {
     const a = i * TAU / n + 0.3;
-    put(c, t, 380, 0.22 * c.size, i, function (k) { return off(at(), cos(a) * r * easeOut(k), k * (1 - k) * 4 - k * 0.4, sin(a) * r * easeOut(k)); });
+    put(c, t, 420, 0.28 * c.size, i, function (k) { return off(at(), cos(a) * r * easeOut(k), k * (1 - k) * 4.5 - k * 0.5, sin(a) * r * easeOut(k)); });
   });
 }
-function ringAt(c, t, ms, n, size, at, radius, height, turns) {      // 円に並んだブロック
-  times(n, function (i) {
-    put(c, t, ms, size, i, function (k) {
-      const a = i * TAU / n + k * TAU * (turns || 0), r = radius(k);
-      return off(at(), cos(a) * r, height(k, i), sin(a) * r);
-    });
-  });
+function spot(i, n, r) { return [cos(i * 2.4) * r * Math.sqrt((i + 0.5) / n), sin(i * 2.4) * r * Math.sqrt((i + 0.5) / n)]; }      // 円の中のばらけた場所
+function along(c, m) { return c.w(c.U(), m, 0, 0.9); }      // 相棒から相手へ向かう線の上の点
+function dustRing(c, t, at, r) { hoop(c, t, 420, 9, r, 0.3, ALL, at, function (k) { return 0.5 + r * easeOut(k); }, function (k) { return 0.15 + arc(k, 0.5); }); }
+function skyBolt(c, t, p, seed) {      // 空から落ちる稲妻
+  jag(c, t, 230, off(p, 0.6, 7, 0.3), p, 0.24, 4, 0.7, seed);
+  flare(c, t + 40, 170, function () { return off(p, 0, 0.3, 0); }, 0.8, ["White Neon", 1]);
 }
-// 上下に波打つ、円の中のばらけた場所 (いつも同じ並びになる)
-function spot(i, n, r) { return [cos(i * 2.4) * r * Math.sqrt((i + 0.5) / n), sin(i * 2.4) * r * Math.sqrt((i + 0.5) / n)]; }
-// 相棒から相手へ向かう線の上の点
-function along(c, m) { return c.w(c.U(), m, 0, 0.9); }
+// 敵への技なら相手、味方への技なら相棒 (主人に出す技は主人)
+function host(c) { return c.mv.type === "support" ? c.K() : c.T(); }
+
+function mud(c, i) { return c.mv.el === "earth" ? ["Dirt", "Brown Concrete"][i % 2] : i; }
 
 const SHAPES = {
-  // --- 直接攻撃 ---
-  ram: function (c, t) {
-    splash(c, t, c.B, 8 + (c.r ? 4 : 0), 1.5 + c.r * 0.4);
-    put(c, t, 200, 0.8 * c.size, 1, function (k) { return off(c.B(), 0, k * 0.3, 0); });
-    return [t];
-  },
-  slash: function (c, t) {
-    const n = c.n || 1, hits = [];
+  // --- 物で直接攻撃 ---
+  swing: function (c, t, a) {      // 振りかぶって、上からたたきつける
+    const n = 1, L = 3.3 * c.size, hits = [];
     times(n, function (j) {
-      const side = j % 2 ? 1 : -1, tilt = 0.9 - (j % 3) * 0.7;
-      times(6, function (i) {
-        const a = -1.2 + i * 0.48;
-        put(c, t + j * 130 + i * 14, 170, 0.3 * c.size, i, function (k) { return c.w(c.B(), -0.5 + k * 0.3, sin(a) * 1.4 * side * c.size, cos(a) * 1.1 * tilt * c.size - sin(a) * 0.5); });
-      });
-      hits.push(t + j * 130 + 60);
+      const at = Math.max(0, t - 260) + j * 460;
+      prop(c, at, 760, a, L, { ax: 0.03, path: function (k) {
+        const q = k < 0.45 ? 2 + 0.55 * easeOut(k / 0.45) : 2.55 - 2.62 * easeIn(Math.min(1, (k - 0.45) / 0.17));
+        return { p: atF(c, c.T(), -L * 0.84, 0.75), r: q + (k > 0.62 ? arc((k - 0.62) / 0.2, 0.14) : 0), x: form(k, 0.16, 0.86) };
+      } });
+      hits.push(at + 470);
     });
     return hits;
   },
-  claw: function (c, t) {
-    const n = c.n || 1, hits = [];
+  swat: function (c, t, a) {      // 左右から交互にひっぱたく
+    const n = c.n || 2, L = 1.9 * c.size, hits = [];
     times(n, function (j) {
-      const side = j % 2 ? 1 : -1;
+      const s = j % 2 ? 1 : -1;
+      prop(c, t + j * 210, 330, a, L, { view: true, flip: s > 0, path: function (k) { const q = easeIn(Math.min(1, k * 1.5)); return { p: atV(c, c.T(), s * (2.7 - 3.1 * q), 1.15 + arc(k, 0.4)), r: s * (0.7 - 1.2 * q), x: form(k, 0.12, 0.85) }; } });
+      flare(c, t + j * 210 + 170, 120, c.B, 0.9 * c.size, ["White Neon", 1]);
+      hits.push(t + j * 210 + 170);
+    });
+    return hits;
+  },
+  thrust: function (c, t, a) {      // まっすぐ突き出す。n 回なら同じ物で連打する
+    const n = c.n || 1, L = (/lance|needle/.test(a) ? 3 : 2.1) * c.size, ms = 330 + n * 210, back = /drill/.test(c.mv.shape) ? -1.5 : 0, hits = [];
+    prop(c, t - 160, ms, a, L, { path: function (k) {
+      const at = k * ms - 160, j = clamp(Math.floor(at / 210), 0, n - 1), q = at < 0 ? -0.25 * (1 + at / 160) : 1 - 0.6 * Math.abs(1 - clamp((at - j * 210) / 90, 0, n > 1 ? 1.9 : 1));
+      return { p: off(atF(c, mix(c.A(), atF(c, c.B(), -L * 0.42, 0), q), back, 0), 0, n > 1 ? sin(j * 2.5) * 0.35 : 0, 0), r: n > 1 ? sin(j * 4) * 0.15 : 0, x: form(k, 0.12, 0.88) };
+    } });
+    times(n, function (j) {
+      if (n > 1) flare(c, t + j * 210 + 90, 110, function () { return off(c.B(), 0, sin(j * 2.5) * 0.35, 0); }, 0.7, ["White Neon", 1]);
+      hits.push(t + j * 210 + 90);
+    });
+    times(3, function (i) { rod(c, t - 40, 200, function (k) { return c.w(c.A(), 0.2 + k * c.d * 0.6, (i - 1) * 0.7, (i % 2) * 0.6 - 0.2); }, function (k) { return c.w(c.A(), 1.5 + k * c.d * 0.6, (i - 1) * 0.7, (i % 2) * 0.6 - 0.2); }, 0.07, "White Neon"); });
+    return hits;
+  },
+  pound: function (c, t, a) {      // 頭の上から何度も打ちおろす
+    const n = c.n || 1, L = 2.4 * c.size, ms = 420 + n * 300, base = function () { return c.r ? c.g : c.T(); }, hits = [];
+    prop(c, Math.max(0, t - 260), ms, a, L, { view: true, ay: 0, path: function (k) {
+      const at = k * ms - 260, j = clamp(Math.floor(at / 300), 0, n - 1), q = at < 0 ? 1 : at - j * 300 < 110 ? 1 - easeIn((at - j * 300) / 110) : j < n - 1 ? easeOut((at - j * 300 - 110) / 190) : 0;
+      return { p: off(base(), 0, 0.1 + 3 * q, 0), r: q * 0.12, x: form(k, 0.14, 0.86) };
+    } });
+    times(n, function (j) {
+      const at = Math.max(0, t - 260) + 260 + j * 300 + 110;
+      dustRing(c, at, base, c.r || 1.6);
+      hits.push(at);
+    });
+    return hits;
+  },
+  smash: function (c, t, a) {      // 空から降ってきて、つぶす
+    const blade = /sword/.test(a), L = (blade ? 4.6 : 2.8) * c.size, at = Math.max(0, t - 200);      // 剣なら刃を下にして突き刺す
+    prop(c, at, 1000, a, L, { view: true, ax: blade ? 1 : 0.5, ay: blade ? 0.5 : 0, path: function (k) { const q = easeIn(Math.min(1, k * 2.9)); return { p: off(c.g, 0, 0.05 + 8 * (1 - q) + (k > 0.345 ? arc((k - 0.345) / 0.14, 0.35) : 0), 0), r: blade ? -Math.PI / 2 : (1 - q) * 0.35, x: form(k, 0, 0.84) }; } });
+    dustRing(c, at + 345, function () { return c.g; }, c.r || 2.2);
+    return [at + 345];
+  },
+  plunge: function (c, t, a) {      // 尾を引いて、ななめに落ちてくる
+    const n = c.n || 1, L = (n > 2 ? 1.7 : n > 1 ? 2.1 : 2.6) * c.size, spins = /star/.test(a), hits = [];
+    times(n, function (j) {
+      const p = n > 1 ? spot(j, n, c.r * 0.6) : [0, 0], from = t + j * 240, g = off(c.g, p[0], 0, p[1]), left = !(n > 1 && j % 2), s = left ? -1 : 1;
+      const fall = function (lag) { return function (k) { return mix(atV(c, g, s * 4.6, 5.6), off(g, 0, L * 0.42, 0), clamp(Math.pow(Math.min(1, k * 1.7), 1.6) - lag, 0, 1)); }; };
+      prop(c, from, 900, a, L, { front: spins ? 0.3 : 0.75, view: true, flip: !left, path: function (k) { return { p: fall(0)(k), r: spins ? Math.min(k, 0.6) * 9 : -s * -0.9, x: form(k, 0, 0.84) }; } });
+      times(n > 2 ? 3 : 5, function (i) { put(c, from, 560, (0.66 - i * 0.09) * c.size, i, fall(0.09 + i * 0.07), i === 1); });
+      dustRing(c, from + 530, function () { return g; }, n > 1 ? 1.5 : c.r || 2);
+      hits.push(from + 530);
+    });
+    return hits;
+  },
+  kick: function (c, t, a) {      // 足を振り上げてける
+    const n = c.n || 1, L = 2.2 * c.size, hits = [];
+    times(n, function (j) {
+      const at = Math.max(0, t - 120) + j * 330;
+      prop(c, at, 420, a, L, { ax: 0.2, ay: 1, path: function (k) { return { p: atF(c, c.T(), -1.25 * c.size, 2.1 * c.size), r: k < 0.35 ? -1.25 * easeOut(k / 0.35) : -1.25 + 2.5 * easeOut(Math.min(1, (k - 0.35) / 0.3)), x: form(k, 0.1, 0.86) }; } });
+      arcCut(c, at + 190, 170, function () { return atF(c, c.T(), -0.7, 1.7); }, 1.7 * c.size, -1.9, -0.1, 4, 0.2, ["White Neon", 1], 12);
+      hits.push(at + 230);
+    });
+    return hits;
+  },
+  whirl: function (c, t, a) {      // 相棒を中心に、水平に振り回す
+    const n = /sword/.test(a) ? c.n || 1 : 1, L = Math.max(2.8, c.r || 2.8), hits = [];
+    times(n, function (i) { prop(c, t - 60, 980, a, L, { front: 0, ax: -0.08, deep: 3, path: function (k) { return { p: off(c.U(), 0, 0.95 + arc(k, 0.25), 0), y: i * TAU / n + easeOut(k) * TAU * 1.9, x: form(k, 0.12, 0.88) }; } }); });
+    hoop(c, t + 80, 620, 9, L, 0.09, "White Neon", c.U, function () { return L; }, function () { return 1; }, 0.8);
+    times(c.n || 1, function (j) { hits.push(t + 170 + j * 180); });
+    return hits;
+  },
+  rollby: function (c, t, a) {      // 地面を転がって、ひいていく
+    const L = (c.r ? 2.4 : 1.9) * c.size, D = c.d + 3.5;
+    prop(c, t, 760, a, L, { front: 0.4, deep: 4, path: function (k) { return { p: c.w(c.p0, 0.6 + k * D, 0, L / 2 + Math.abs(sin(k * 9)) * 0.12), r: -k * D / (L / 2), x: form(k, 0.1, 0.9) }; } });
+    times(6, function (i) { put(c, t + i * 90, 380, 0.3, "Dirt", function (k) { return c.w(c.p0, (i + 0.5) * D / 7, (i % 2 ? 0.7 : -0.7) * (0.6 + k), 0.15 + arc(k, 0.7)); }); });
+    return [t + Math.round(760 * (c.d - 0.4) / D)];
+  },
+  bite: function (c, t, a) {      // 上下のあごでかみつく
+    const n = c.n || 1, L = 2.5 * Math.min(1.35, c.size), A = artParts(a), H = L * A.h / Math.max(A.w, A.h), y = Math.max(1.1, H + 0.12), ms = 260 + n * 300, hits = [], gap = function (k) { const q = (k * ms - 60) / 300, m = q - Math.floor(q); return q < 0 || q >= n ? 0.95 : m < 0.45 ? 0.95 * (1 - easeIn(m / 0.45)) - 0.12 : m < 0.6 ? -0.12 : (m - 0.6) * 2.4 - 0.12; };
+    times(2, function (i) { prop(c, t - 100, ms, a, L, { view: true, ay: 0, vflip: !!i, deep: 3, path: function (k) { return { p: off(c.T(), 0, y + (i ? -0.1 : 1.5 / Math.max(1, y / 1.2)) * (gap(k) + 0.02), 0), r: (i ? 1 : -1) * gap(k) * 0.12, x: form(k, 0.12, 0.88) }; } }); });
+    times(n, function (j) { hits.push(t + 100 + j * 300); });
+    return hits;
+  },
+  chomp: function (c, t) {      // 竜の頭が伸びてきて、かむ
+    const n = c.n || 1, L = 2.9 * c.size, ms = 420 + n * 320, hits = [], open = function (k) { const at = k * ms - 200, q = at / 320 - Math.floor(at / 320); return at < 0 ? 0.55 * (k * ms / 200) : at > n * 320 ? 0.1 : q < 0.4 ? 0.55 * (1 - q / 0.4) : 0.55 * (q - 0.4) / 0.6; };
+    const p = function (k) { return mix(atF(c, c.A(), -0.6, 0.6), atF(c, c.B(), -L * 0.62, 0.1), easeOut(Math.min(1, k * ms / 260))); };
+    prop(c, t - 120, ms, "dragonU", L, { ax: 0.08, ay: 0, deep: 3.4, path: function (k) { return { p: p(k), r: open(k), x: form(k, 0.12, 0.88) }; } });
+    prop(c, t - 120, ms, "dragonL", L * 0.98, { ax: 0.08, ay: 1, deep: 3, path: function (k) { return { p: p(k), r: -open(k) * 0.8, x: form(k, 0.12, 0.88) }; } });
+    times(n, function (j) { hits.push(t + 210 + j * 320); });
+    return hits;
+  },
+  sting: function (c, t) {      // しっぽが頭の上から弧を描いて刺さる
+    const tip = function (k) { return k < 0.45 ? mix(c.w(c.U(), -0.8, 0, 0.5), c.w(c.U(), -0.6, 0, 3.4), easeOut(k / 0.45)) : mix(c.w(c.U(), -0.6, 0, 3.4), c.B(), easeIn(Math.min(1, (k - 0.45) / 0.16))); };
+    const at = function (k, m) { const root = c.w(c.U(), -0.5, 0, 0.5), top = off(mix(root, tip(k), 0.45), 0, 2.4, 0); return mix(mix(root, top, m), mix(top, tip(k), m), m); };
+    times(8, function (i) { rod(c, t - 120, 900, function (k) { return at(k, i / 8); }, function (k) { return at(k, (i + 1.3) / 8); }, 0.52 - i * 0.03, i % 2 ? "Black Concrete" : "Purple Concrete", 0.66); });
+    rod(c, t - 120, 900, function (k) { return at(k, 0.94); }, function (k) { const p = tip(k), q = at(k, 0.9); return mix(q, p, 1.6); }, 0.24, "Magenta Neon", 0.7);
+    return [t + 430];
+  },
+  snip: function (c, t, a) {      // 2枚の刃ではさみ切る
+    const L = 3.2 * c.size;
+    times(2, function (i) { prop(c, t - 140, 760, a, L, { ax: 0.33, ay: 0.3, vflip: !!i, path: function (k) { return { p: atF(c, c.B(), -L * 0.4, 0), r: (i ? -1 : 1) * (k < 0.45 ? 0.35 + 0.4 * easeOut(k / 0.45) : 0.75 * (1 - easeIn(Math.min(1, (k - 0.45) / 0.14)))), x: form(k, 0.12, 0.86) }; } }); });
+    return [t + 300];
+  },
+  stitch: function (c, t) {      // 針が影をぬうように、相手の足元を縫いとめる
+    const p = function (k) { return off(atF(c, c.T(), -2.2 + 4.4 * k, 0.62 + sin(k * TAU * 2.5) * 0.5), -c.v[0] * 0.8, 0, -c.v[1] * 0.8); };
+    rod(c, t - 60, 760, function (k) { return p(k); }, function (k) { const q = p(k); return mix(q, p(k + 0.05), 1.3 / Math.max(0.2, dist(q, p(k + 0.05)))); }, 0.17, "Block of Iron", 1.3);
+    times(12, function (i) { rod(c, t - 60 + i * 60, 1000 - i * 60, function () { return p(i / 12); }, function () { return p((i + 1) / 12); }, 0.12, "Red Neon"); });
+    put(c, t - 60, 1050, [2.6, 0.06, 2.6], "Black Concrete", function () { return off(c.T(), 0, 0.05, 0); });
+    return [t + 240, t + 560];
+  },
+  drill: function (c, t) {      // 回る円すいで、えぐる
+    const n = c.n || 1, S = c.size * 1.25, hits = [], tip = function (k) { return mix(c.A(), c.w(c.B(), 0.35, 0, 0), easeOut(Math.min(1, k * 2.4))); };
+    times(5, function (i) {
+      times(2, function (j) { put(c, t - 120, 700, [(0.2 + i * 0.25) * S, (0.2 + i * 0.25) * S, 0.36 * S], i % 2 ? "Gray Concrete" : "Block of Iron", function (k) { const p = off(c.w(tip(k), -i * 0.34 * S, 0, 0), -c.v[0] * 0.4, 0, -c.v[1] * 0.4); return spin3(p, -c.af - Math.PI / 2, k * 26 + j * Math.PI / 4 + i * 0.4); }); });
+    });
+    times(6, function (i) { put(c, t + i * 60, 260, 0.2, 1, function (k) { const q = i * 2.4; return c.w(c.B(), -0.3 - k * 1.4, cos(q) * k * 1.3, sin(q) * k * 1.3); }); });
+    times(n, function (j) { hits.push(t + 160 + j * 90); });
+    return hits;
+  },
+  slash: function (c, t) {      // 大きな弧で切りさく
+    const n = c.n || 1, gap = n > 4 ? 90 : 140, hits = [];
+    times(n, function (j) {
+      const s = j % 2 ? -1 : 1, tilt = (j % 3) * 0.55, R = 1.7 * c.size;
+      arcCut(c, t + j * gap, 210, function () { return atV(c, c.B(), 0, -0.1); }, R, s > 0 ? 2.2 + tilt : -0.6 - tilt, s > 0 ? -0.4 + tilt : 2 - tilt, 6, 0.36 * c.size, ["White Neon", 0, 1], 16);
+      hits.push(t + j * gap + 80);
+    });
+    return hits;
+  },
+  claw: function (c, t) {      // 3本のつめあと
+    const n = c.n || 1, gap = n > 4 ? 100 : 170, S = c.size * 1.2, hits = [];
+    times(n, function (j) {
+      const s = j % 2 ? -1 : 1;
       times(3, function (m) {
-        times(3, function (i) {
-          put(c, t + j * 160 + i * 25, 180, [0.16, 0.42, 0.16], 1, function (k) { return c.w(c.B(), -0.5, side * (-0.75 + i * 0.45 + m * 0.32 + k * 0.15), 0.75 - i * 0.6 - k * 0.15); });
+        times(2, function (i) {
+          const y = function (q) { return 1.15 - q * 2.2; }, x = function (q) { return s * (0.8 - q * 1.5) + (m - 1) * 0.55; };
+          rod(c, t + j * gap + i * 40, 260 - i * 30, function () { return atV(c, c.B(), x(i / 2) * S, y(i / 2) * S); }, function () { return atV(c, c.B(), x((i + 1) / 2) * S, y((i + 1) / 2) * S); }, (i ? 0.13 : 0.2) * S, m === 1 ? "White Neon" : 1);
         });
       });
-      hits.push(t + j * 160 + 70);
+      hits.push(t + j * gap + 70);
     });
     return hits;
   },
-  bite: function (c, t) {
-    const n = c.n || 1, hits = [];
+  flurry: function (c, t) {      // 数えきれない斬撃
+    const n = c.n || 6, m = 18, hits = [];
+    times(m, function (i) {
+      const a = i * 2.13, y = sin(i * 1.7) * 0.7, x = cos(i * 2.9) * 0.6, L = (1.3 + (i % 3) * 0.45) * c.size;
+      put(c, t + i * 42, 170, [L * 2, 0.12 + (i % 3) * 0.05, 0.12], i % 3 ? 1 : "White Neon", function () { return spin3(atV(c, c.B(), x, y), -c.aV, a); });
+    });
+    times(n, function (j) { hits.push(t + 40 + Math.round(j * m * 42 / n)); });
+    return hits;
+  },
+  crescent: function (c, t) {      // 三日月の形の斬撃が飛ぶ
+    const n = c.n || 1, S = 1.5 * c.size, ms = 300 + c.d * 40, hits = [];
     times(n, function (j) {
-      times(8, function (i) {
-        const up = i < 4 ? 1 : -1, r = (i % 4 - 1.5) * 0.42 * c.size;
-        put(c, t + j * 300, 280, [0.24 * c.size, 0.5 * c.size, 0.24 * c.size], i < 4 ? 0 : 1, function (k) { return c.w(c.B(), -0.1 - Math.abs(r) * 0.3, r, up * (1.5 - 1.25 * easeIn(Math.min(1, k * 1.8))) * c.size); });
+      times(7, function (i) {
+        const a = -1.35 + i * 0.45, tilt = j % 2 ? 0.7 : -0.5, fat = 0.14 + sin((i + 0.5) / 7 * Math.PI) * 0.34;
+        put(c, t + j * 200, ms, [0.76 * S, fat * S, 0.16], i % 2 ? 1 : "White Neon", function (k) { const p = mix(c.A(), c.w(c.B(), 1.6, 0, 0), k), q = a + tilt; return spin3(atF(c, p, (cos(q) - 0.6) * S, sin(q) * S), -c.aF, q + Math.PI / 2); });
       });
-      hits.push(t + j * 300 + 150);
+      hits.push(t + j * 200 + Math.round(ms * c.d / (c.d + 1.6)));
     });
     return hits;
   },
-  fist: function (c, t) {
-    const n = c.n || 1, hits = [];
-    times(n, function (j) {
-      const side = j % 2 ? 1 : -1, from = t + j * 230 - 160;
-      const path = function (lag) { return function (k) { const q = clamp(easeIn(k * 1.25) - lag, 0, 1); return off(c.w(mix(c.A(), c.B(), q), 0, arc(q, 1.1) * side, 0), 0, 0.1, 0); }; };
-      put(c, from, 260, 0.8 * c.size, 0, path(0), true);
-      put(c, from, 260, 0.45 * c.size, 1, path(0.22));
-      put(c, from, 260, 0.35 * c.size, 1, path(0.4));
-      splash(c, from + 220, c.B, 4, 1.1);
-      hits.push(from + 220);
-    });
-    return hits;
-  },
-  hammer: function (c, t) {
-    const rad = [0.7, 1.2, 1.7, 2.3];
-    times(4, function (i) {
-      put(c, t - 60, 560, (i === 3 ? 1.05 : 0.26) * c.size, i === 3 ? 0 : 1, function (k) {
-        const a = 2 * (1 - easeIn(Math.min(1, k * 1.7)));
-        return c.w(c.T(), -2.1 * c.size + cos(a) * rad[i] * c.size, 0, 0.5 + sin(a) * rad[i] * c.size);
-      });
-    });
-    ringAt(c, t + 270, 360, 8, 0.32, c.T, function (k) { return 0.6 + 1.8 * easeOut(k); }, function (k) { return 0.2 + arc(k, 0.5); });
-    return [t + 270];
-  },
-  quake: function (c, t) {
-    const n = c.n || 2, hits = [];
-    times(n, function (j) {
-      ringAt(c, t + j * 180, 380, 9, 0.6, c.C, function () { return c.r * (j + 1) / n; }, function (k) { return arc(k, 1.3) - 0.45; });
-      hits.push(t + j * 180 + 120);
-    });
-    return c.n ? hits : hits.slice(0, 1);
-  },
-  blades: function (c, t) {
-    const n = 3 + (c.n || 1), r = Math.max(1.4, c.r * 0.75), hits = [];
-    times(n * 2, function (i) {
-      put(c, t, 820, i % 2 ? 0.26 : 0.42, i % 2, function (k) {
-        const a = Math.floor(i / 2) * TAU / n + k * TAU * 2.5, q = r * (0.5 + arc(k, 0.6)) + (i % 2) * 0.4;
-        return off(c.U(), cos(a) * q, 0.9 + (i % 2) * 0.1, sin(a) * q);
-      });
-    });
+  blades: function (c, t) {      // 風の刃をまとって回る
+    const n = 3, r = Math.max(1.7, c.r * 0.8), hits = [];
+    times(n, function (i) { times(4, function (m) {
+      put(c, t, 860, [0.75, 0.3 - m * 0.05, 0.1], m % 2 ? 1 : "White Neon", function (k) { const a = i * TAU / n - m * 0.36 + k * TAU * 2.6, q = r * (0.7 + arc(k, 0.35)); return spin3(off(c.U(), cos(a) * q, 0.6 + i * 0.35, sin(a) * q), -a - Math.PI / 2, 0); });
+    }); });
     times(c.n || 1, function (j) { hits.push(t + 180 + j * 200); });
     return hits;
   },
-  upper: function (c, t) {
-    times(6, function (i) {
-      put(c, t + i * 30, 460, 0.62 - i * 0.06, i, function (k) { return off(c.T(), 0, -0.3 + (0.6 + i * 0.5) * easeOut(k) + arc(k, 0.6), 0); });
-    });
-    splash(c, t + 120, c.B, 5, 1.2);
-    return [t + 110];
-  },
-  drill: function (c, t) {
-    const n = c.n || 1, hits = [];
-    times(10, function (i) {
-      put(c, t - 80, 640, 0.18 + i * 0.03, i, function (k) {
-        const a = i * 0.9 + k * 22, q = 0.08 + i * 0.085;
-        return c.w(mix(c.A(), c.B(), Math.min(1, k * 1.5)), 0.5 - i * 0.17, cos(a) * q, sin(a) * q);
-      });
-    });
-    times(n, function (j) { hits.push(t + 260 + j * 90); });
-    return hits;
-  },
-  image: function (c, t) {
-    const from = c.p0, to = c.g;
-    times(7, function (i) {
-      put(c, i * 45, 520 - i * 20, [0.5, 1.2 - i * 0.05, 0.5], i, function (k) { return off(mix(from, to, i / 6.5), 0, 0.65 + k * 0.4, 0); }, i % 3 === 0);
-    });
-    splash(c, t, c.B, 6, 1.7);
+  image: function (c, t) {      // 残像を残して突き抜ける
+    const to = c.w(c.g, 1.8, 0, 0);
+    times(6, function (i) { put(c, i * 45, 560 - i * 30, [0.55, 1.4 - i * 0.05, 0.3], i % 2 ? 1 : "White Neon", function (k) { return spin3(off(mix(c.p0, to, i / 5.5), 0, 0.75 + k * 0.3, 0), -c.aF, -0.18); }); });
     return [t];
   },
-  stars: function (c, t) {
-    const n = c.n || 3, hits = [];
+  bolttrail: function (c, t) {      // 通ったあとに稲妻が走る
+    times(3, function (j) { jag(c, t - 60 + j * 110, 150, c.p0.map(function (v, i) { return i === 1 ? v + 0.6 + j * 0.4 : v; }), c.w(c.g, 1.8, 0, 0.6 + j * 0.4), 0.2, 6, 0.5, j); });
+    return [t];
+  },
+  clones: function (c, t, a) {      // 分身が四方から次々に斬りかかる
+    const n = c.n || 6, hits = [];
     times(n, function (j) {
-      const o = [cos(j * 2.4) * 0.55, sin(j * 1.7) * 0.5, sin(j * 2.4) * 0.55];
-      times(4, function (i) {
-        const a = i * TAU / 4 + j;
-        put(c, t + j * 120, 200, 0.2, i, function (k) { return c.w(off(c.B(), o[0], o[1], o[2]), -0.3, cos(a) * (0.1 + k * 0.7), sin(a) * (0.1 + k * 0.7)); });
-      });
-      hits.push(t + j * 120 + 30);
+      const s = j % 2 ? 1 : -1, q = j * 1.1;
+      prop(c, t + j * 130, 330, a, 1.7, { view: true, flip: s > 0, path: function (k) { return { p: atV(c, off(c.T(), sin(q) * 0.6, 0, cos(q) * 0.6), s * (3 - 5.4 * k), 0.95 + arc(k, 0.9)), r: s * 0.25, x: form(k, 0.15, 0.8) }; } });
+      hits.push(t + j * 130 + 170);
     });
     return hits;
   },
-  sweep: function (c, t) {
-    const r = Math.max(2, c.r * 0.8);
-    times(12, function (i) {
-      const a = -1.9 + i * 0.345;
-      put(c, t + i * 26, 230, 0.5 - i * 0.018, i, function (k) { return c.w(c.U(), cos(a) * r, sin(a) * r, 0.4 + k * 0.25); });
+  rise: function (c, t, a) {      // 地面から突き上げる
+    const L = (/volcano/.test(a) ? 4.2 : 2.7) * c.size;
+    prop(c, t, 860, a, L, { view: true, ay: 0, vflip: /knuckle/.test(a), path: function (k) { const v = /knuckle/.test(a) ? L : 0, q = k < 0.18 ? easeOut(k / 0.18) * 1.12 : 1.12 - Math.min(0.12, (k - 0.18)); return { p: off(c.r ? c.g : c.T(), 0, 0.05 + v - L * (1 - q), 0), x: form(k, 0, 0.82) }; } });
+    dustRing(c, t + 40, function () { return c.r ? c.g : c.T(); }, c.r || 1.5);
+    times(6, function (i) { const q = i * TAU / 6; put(c, t + 40, 520, 0.34, "Dirt", function (k) { return off(c.g, cos(q) * (0.5 + k * 1.7), arc(k, 2), sin(q) * (0.5 + k * 1.7)); }); });
+    return [t + 130];
+  },
+  row: function (c, t, a) {      // 地面からトゲが順番に生えてくる
+    const n = 5, D = Math.max(3, c.d + 0.6);
+    times(n, function (i) {
+      const L = (1.1 + i * 0.38) * c.size, p = c.w(c.p0, (i + 1) * D / n, (i % 2 ? 0.35 : -0.35) * (i < n - 1 ? 1 : 0), 0);
+      prop(c, t + i * 80, 760 - i * 40, a, L, { front: 0, view: true, ay: 0, deep: 3, path: function (k) { return { p: off(p, 0, -L * (1 - easeOut(Math.min(1, k * 6))) - Math.max(0, k - 0.85) * 8, 0), r: (i % 2 ? 0.14 : -0.14) }; } });
     });
-    return [t + 170];
+    return [t + 80 * (n - 1) + 90];
   },
-  boulder: function (c, t) {
-    put(c, t, 520, 0.95 * c.size, 0, function (k) { return off(mix(c.A(), c.B(), k), 0, arc(k, 2.4), 0); }, true);
-    put(c, t, 520, 0.4 * c.size, 1, function (k) { return off(mix(c.A(), c.B(), Math.max(0, k - 0.08)), cos(k * 20) * 0.6, arc(k, 2.4) + sin(k * 20) * 0.6, 0); });
-    splash(c, t + 500, c.B, 7, 1.6);
-    return [t + 500];
-  },
-  fissure: function (c, t) {
-    const m = c.r > 4 ? 12 : 9, reach = Math.max(4, c.d + 2);
+  fissure: function (c, t) {      // 地割れが走り、両わきの地面がめくれる
+    const m = 7, D = Math.max(4, c.d + 2.2), p = function (i) { return c.w(c.p0, i * D / m, (i % 2 ? 0.4 : -0.4) * (i && i < m ? 1 : 0), 0.08); };
     times(m, function (i) {
-      put(c, t + i * 38, 480, [0.7, 0.5 + (i % 3) * 0.3, 0.7], i, function (k) { return c.w(c.p0, (i + 1) * reach / m, (i % 2 ? 0.45 : -0.45) * (c.r > 4 ? 2 : 1), arc(k, 1.1) - 0.4); });
+      put(c, t + i * 45, 1000 - i * 45, function () { return [dist(p(i), p(i + 1)) + 0.2, 0.08, 0.5]; }, i % 2 ? "Black Concrete" : "Magma", function () { const q = p(i), r = p(i + 1); return spin3(mix(q, r, 0.5), -Math.atan2(r[2] - q[2], r[0] - q[0]), 0); });
+      times(2, function (s) { put(c, t + i * 45, 940 - i * 45, [0.9, 0.35, 0.75], s ? 0 : 1, function (k) { const e = easeOut(Math.min(1, k * 5)), q = c.w(c.p0, (i + 0.5) * D / m, (s ? 1 : -1) * 0.85, 0.05 + 0.4 * e); return spin3(q, -c.af - Math.PI / 2, (s ? -1 : 1) * 0.75 * e); }); });
     });
-    return [t + Math.round(38 * m * c.d / reach) + 60];
+    return [t + Math.round(45 * m * c.d / D) + 60];
   },
-  press: function (c, t) {
-    times(2, function (i) {
-      const side = i ? 1 : -1;
-      put(c, t, 520, c.box(0.35, 2, 1.5), i, function (k) { return c.w(c.T(), 0, side * (2.6 - 2.1 * easeIn(Math.min(1, k * 1.9))), 1); });
-      put(c, t, 520, c.box(0.8, 0.3, 0.3), 1, function (k) { return c.w(c.T(), 0, side * (3.2 - 2.1 * easeIn(Math.min(1, k * 1.9))), 1); });
-    });
-    splash(c, t + 270, c.B, 6, 1);
-    return [t + 270];
-  },
-  whip: function (c, t) {
-    const n = c.n || 1, hits = [];
+  quake: function (c, t) {      // 地面の波が広がる
+    const n = c.n || 2, hits = [];
     times(n, function (j) {
-      times(11, function (i) {
-        put(c, t + j * 380, 440, 0.34 - i * 0.015, i, function (k) {
-          const q = Math.min(1, k * 2.2) * (i + 1) / 11, side = j % 2 ? -1 : 1, wide = c.r ? c.r * 0.6 : 0.9;
-          return c.w(mix(c.A(), c.B(), q), 0, sin(q * 5 - k * 9) * wide * (1 - k) * side, cos(q * 4 - k * 7) * 0.5);
-        });
-      });
-      hits.push(t + j * 380 + 210);
+      const r = (c.r || 3) * (j + 1) / n;
+      hoop(c, t + j * 170, 460, 10, r * 0.86, 0.6, ALL, c.C, function () { return r; }, function (k) { return arc(k, 1.05) - 0.3; });
+      hits.push(t + j * 170 + 120);
+    });
+    return c.n ? hits : hits.slice(0, 1);
+  },
+  whip: function (c, t) {      // ムチがしなって、打つ
+    const n = c.n || 1, m = 9, hits = [];
+    times(n, function (j) {
+      const s = j % 2 ? -1 : 1, at = function (k, q) { const go = Math.min(1, k * 2.3) * q; return atF(c, mix(c.A(), c.B(), go), 0, sin(q * 5 - k * 11) * 0.8 * (1 - k * 0.7) * s + arc(go, 0.8 * s)); };
+      times(m, function (i) { rod(c, t + j * 340, 420, function (k) { return at(Math.max(k, 0.05), i / m); }, function (k) { return at(Math.max(k, 0.12), (i + 1.1) / m); }, 0.32 - i * 0.02, i % 2 ? 0 : 1, (c.d + 1.4) / m); });
+      times(3, function (i) { put(c, t + j * 340, 420, [0.42, 0.12, 0.3], "Lime Concrete", function (k) { const p = at(k, 0.25 + i * 0.25); return spin3(off(p, 0, 0.22, 0), -c.aF, 0.6); }); });
+      hits.push(t + j * 340 + 190);
     });
     return hits;
-  },
-  crescent: function (c, t) {
-    const n = c.n || 1, far = c.d > 3.4, hits = [];
-    times(n, function (j) {
-      times(8, function (i) {
-        put(c, t + j * 200, 440, 0.2 + sin((i + 0.5) / 8 * Math.PI) * 0.26, i, function (k) {
-          const a = 2.6 - i * 0.3 - (far ? 0 : k * 3.4), base = far ? mix(c.A(), c.B(), Math.min(1.1, k * 1.5)) : c.w(c.B(), -1, 0, 0);
-          return c.w(base, cos(a - 1.5) * 1.2, (j % 2 ? 0.5 : -0.3) * sin(a), sin(a - 1.5) * 1.2);
-        });
-      });
-      hits.push(t + j * 200 + (far ? 290 : 190));
-    });
-    return hits;
-  },
-  ball: function (c, t) {
-    const r = Math.max(2, c.r * 0.8), at = function (k, m) {
-      const a = -2 + k * TAU * 1.6;
-      return c.w(c.U(), cos(a) * r * m * (0.4 + 0.6 * Math.min(1, k * 2)), sin(a) * r * m * (0.4 + 0.6 * Math.min(1, k * 2)), 0.9 + arc(k, 0.4));
-    };
-    put(c, t, 860, 0.95, 0, function (k) { return at(k, 1); }, true);
-    times(5, function (i) { put(c, t, 860, 0.2, 1, function (k) { return at(k, 0.15 + i * 0.15); }); });
-    return [t + 260, t + 700];
-  },
-  pile: function (c, t) {
-    times(3, function (i) {
-      put(c, t - 100, 760, [1.05 - i * 0.2, 0.7, 1.05 - i * 0.2], i, function (k) { return off(c.g, 0, 0.35 + i * 0.68 + 8 * (1 - easeIn(Math.min(1, k * 2))), 0); }, i === 0);
-    });
-    ringAt(c, t + 280, 420, 10, 0.34, c.C, function (k) { return 0.5 + c.r * easeOut(k); }, function (k) { return 0.2 + arc(k, 0.8); });
-    return [t + 280];
-  },
-  lance: function (c, t) {
-    times(9, function (i) {
-      put(c, t - 60, 440, i === 0 ? 0.22 : i < 3 ? 0.4 : 0.24, i < 3 ? 0 : 1, function (k) { return along(c, -1.6 + k * (c.d + 4.2) - i * 0.3); }, i === 8);
-    });
-    if (c.r) ringAt(c, t + 230, 360, 8, 0.34, c.B, function (k) { return 0.4 + c.r * 0.7 * k; }, function () { return 0; });
-    return [t + 210];
   },
 
-  // --- 離れて撃つ技 ---
-  beam: function (c, t) {
-    const n = c.n || 1, m = clamp(Math.ceil(c.d / 0.6), 4, 12), hits = [];
+  // --- 飛ばす ---
+  toss: function (c, t, a) {      // 物を投げる。n 個なら少しずつばらける
+    const n = c.n || 1, L = (n > 1 ? 0.95 : 1.35) * c.size, ms = 300 + c.d * 45, soft = /petal|leaf|note|shadow/.test(a), hits = [];
     times(n, function (j) {
-      const y = n > 1 ? (j - (n - 1) / 2) * 0.55 : 0, side = n > 1 ? (j % 2 ? 0.4 : -0.4) : 0;
-      times(m, function (i) {
-        put(c, t + j * 190 + i * 14, 340, (n > 1 ? 0.3 : 0.42) * c.size, i + j, function (k) { return c.w(mix(c.A(), c.B(), (i + 1) / m), 0, side + sin(k * 40 + i) * 0.05, y + cos(k * 40 + i) * 0.05); });
-      });
-      hits.push(t + j * 190 + 180);
+      const x = n > 1 ? (j - (n - 1) / 2) * 1.5 / n * 1.6 : 0, h = soft ? 0.7 : 1.5;
+      prop(c, t + j * 95, ms, a, L, { deep: 3, path: function (k) { return { p: off(c.w(mix(c.A(), c.B(), k), 0, x * arc(k, 1.2), 0), 0, arc(k, h) + (soft ? sin(k * 12 + j) * 0.2 : 0), 0), r: soft ? sin(k * 10 + j) * 0.5 : -k * 11, x: form(k, 0.1, 0.96) }; } });
+      if (n < 3) times(3, function (i) { put(c, t + j * 95, ms, 0.3 - i * 0.06, i, function (k) { const q = Math.max(0, k - 0.07 - i * 0.05); return off(mix(c.A(), c.B(), q), 0, arc(q, h), 0); }); });
+      splash(c, t + j * 95 + ms - 20, c.B, n > 1 ? 2 : 7, n > 1 ? 0.9 : 1.5);
+      hits.push(t + j * 95 + ms - 20);
     });
-    splash(c, hits[0], c.B, 5, 1);
     return hits;
   },
-  zig: function (c, t) {
-    times(3, function (j) {
-      times(10, function (i) {
-        put(c, t + j * 130, 110, i % 2 ? 0.2 : 0.28, i, function () { const q = (i + 1) / 10, w = i === 9 ? 0 : 0.6; return c.w(mix(c.A(), c.B(), q), 0, sin(i * 2.6 + j * 2) * w, cos(i * 3.1 + j * 1.3) * w); });
-      });
-    });
-    splash(c, t + 260, c.B, 6, 1.3);
-    return [t + 140];
+  splat: function (c, t) {      // 当たった足元に、べちゃっと広がる
+    times(6, function (i) { const p = spot(i, 6, 1.2); put(c, t, 900, [0.9 - (i % 3) * 0.15, 0.1, 0.8], mud(c, i), function (k) { const e = easeOut(Math.min(1, k * 5)); return off(c.T(), p[0] * e, 0.07 + i * 0.01, p[1] * e); }); });
+    return [t];
   },
-  orb: function (c, t) {
-    const ms = 200 + c.d * 45;
-    put(c, t, ms, 0.62 * c.size, 0, function (k) { return off(mix(c.A(), c.B(), k), 0, arc(k, 0.6), 0); }, true);
-    times(3, function (i) {
-      put(c, t, ms, 0.22, 1, function (k) { const a = i * TAU / 3 + k * 16; return c.w(off(mix(c.A(), c.B(), k), 0, arc(k, 0.6), 0), 0, cos(a) * 0.65, sin(a) * 0.65); });
+  wheel: function (c, t, a) {      // 回りながら飛んでいき、戻ってくる
+    const n = c.n || 1, L = 2 * c.size, hits = [];
+    times(n, function (j) {
+      times(2, function (s) { prop(c, t + j * 240, 900, a, L * 0.8, { view: true, ax: 0, ay: 0.35, path: function (k) { const q = k < 0.5 ? easeOut(k * 2) : easeOut(2 - k * 2); return { p: off(c.w(mix(c.A(), c.w(c.B(), 0.5, 0, 0), q), 0, sin(k * TAU) * (j % 2 ? -1.4 : 1.4), 0), 0, 0.1, 0), r: s * Math.PI - k * 24, x: form(k, 0.1, 0.92) }; } }); });
+      hits.push(t + j * 240 + 380, t + j * 240 + 520);
     });
-    splash(c, t + ms, c.B, 6, 1.2);
+    return hits;
+  },
+  fly: function (c, t, a) {      // 鳥などが羽ばたいて突き抜ける
+    const n = c.n || 1, L = (n > 1 ? 2.3 : 4) * c.size, D = c.d + 4.5, hits = [];
+    times(n, function (j) {
+      const s = n > 1 ? (j - (n - 1) / 2) : 0;
+      prop(c, t - 100 + j * 170, 720, a, L, { deep: 1.6, path: function (k) { return { p: c.w(c.p0, -1 + k * D, s * 0.9 * (1 - k), 1.2 + sin(k * 5 + j * 2) * 0.45), r: cos(k * 5 + j * 2) * 0.25, y: sin(k * 26) * 0.45, x: form(k, 0.12, 0.9) }; } });
+      times(4, function (i) { put(c, t - 40 + j * 170 + i * 50, 420, [0.5 - i * 0.08, 0.14, 0.14], 1, function (k) { return spin3(c.w(c.p0, -0.6 + (i + k * 0.4) * D / 5, s * 0.9, 1.2 - k * 0.3), -c.af, 0); }); });
+      hits.push(t - 100 + j * 170 + Math.round(720 * (c.d + 1) / D));
+    });
+    return hits;
+  },
+  flutter: function (c, t, a) {      // 大きなチョウがひらひら舞い、りんぷんを落とす
+    const L = 1.9 * c.size, at = function (k) { const q = Math.min(1, k * 1.5); return off(c.w(mix(c.A(), off(c.B(), 0, 1.2, 0), q), 0, sin(k * 9) * 0.8 * (1 - q), 0), 0, arc(q, 0.8) + sin(k * 14) * 0.15, 0); };
+    times(2, function (i) { prop(c, t, 1250, a, L, { front: 0.3, view: true, ax: 0, ay: 0.4, flip: !!i, deep: 1, path: function (k) { return { p: at(k), y: (i ? -1 : 1) * Math.abs(sin(k * 20)) * 1.05, x: form(k, 0.08, 0.9) }; } }); });
+    put(c, t, 1250, [0.24, 1.3 * c.size, 0.24], "Black Concrete", at);
+    times(9, function (i) { const p = spot(i, 9, 1.2); put(c, t + 560 + i * 45, 420, 0.18, 1, function (k) { return off(at(0.75), p[0], -0.3 - k * 1.8, p[1]); }); });
+    return [t + 860];
+  },
+  orb: function (c, t) {      // 光る球
+    const ms = 260 + c.d * 45, S = 0.95 * c.size, at = function (k) { return off(mix(c.A(), c.B(), k), 0, arc(k, 0.5), 0); };
+    times(3, function (i) { put(c, t, ms, S * 0.8, i ? 1 : "White Neon", function (k) { return spin3(at(k), k * 9 + i, i * 0.8 + k * 7); }); });
+    times(4, function (i) { put(c, t, ms, [0.75, 0.09, 0.09], i % 2 ? 0 : 1, function (k) { const q = i * TAU / 4 + k * 20; return spin3(off(at(k), cos(q) * 0.55, sin(q) * 0.55, 0), -c.aV, q); }); });
+    splash(c, t + ms, c.B, 7, 1.5);
     return [t + ms];
   },
-  volley: function (c, t) {
-    const n = c.n || 3, hits = [];
-    times(n, function (j) {
-      const a = j * TAU / n + 0.5, bend = 1 + (j % 2) * 0.6;
-      put(c, t + j * 95, 480, 0.34 * c.size, j, function (k) { return c.w(mix(c.A(), c.B(), easeIn(k)), 0, cos(a) * arc(k, bend), Math.abs(sin(a)) * arc(k, bend * 1.3)); }, true);
-      splash(c, t + j * 95 + 460, c.B, 2, 0.8);
-      hits.push(t + j * 95 + 460);
-    });
-    return hits;
+  sparks: function (c, t) {      // 相手のまわりで火花が散る
+    times(3, function (j) { times(3, function (i) { const q = i * TAU / 3 + j; jag(c, t + j * 130, 130, function () { return c.B(); }, function () { return off(c.B(), cos(q) * 1.3, 0.5 * sin(q * 2) + 0.2, sin(q) * 1.3); }, 0.1, 2, 0.25, i + j); }); });
+    return [t];
   },
-  rain: function (c, t) {
-    const n = c.n || 9, hits = [];
-    times(n, function (i) {
-      const p = spot(i, n, c.r || 1.5);
-      put(c, t + i * 75, 500, [0.32, 0.6, 0.32], i, function (k) { return off(c.g, p[0], 0.3 + 5.5 * (1 - easeIn(k)), p[1]); }, i % 3 === 0);
-      put(c, t + i * 75 + 490, 260, 0.2, 1, function (k) { return off(c.g, p[0] * 1.1, 0.2 + arc(k, 0.7), p[1] * 1.1); });
-    });
-    times(3, function (j) { hits.push(t + 480 + Math.round(j * n * 25)); });
-    return hits;
-  },
-  pillar: function (c, t) {
-    times(6, function (i) {
-      put(c, t + i * 35, 760 - i * 35, [1 - i * 0.08, 0.62, 1 - i * 0.08], i, function (k) { return off(c.g, sin(k * 14 + i) * 0.1, -0.4 + (0.7 + i * 0.6) * easeOut(Math.min(1, k * 3)), cos(k * 14 + i) * 0.1); }, i === 5);
-    });
-    ringAt(c, t + 60, 640, 6, 0.24, function () { return c.g; }, function () { return Math.max(1.1, c.r * 0.6); }, function (k, i) { return 0.2 + k * 3 + (i % 2) * 0.4; }, 1.5);
-    return [t + 160];
-  },
-  tornado: function (c, t) {
-    const hits = [];
-    times(15, function (i) {
-      put(c, t + i * 12, 1000, 0.22 + i * 0.012, i, function (k) {
-        const a = i * 1.15 + k * TAU * 3, r = (0.35 + i * 0.13) * Math.max(1, c.r * 0.32), base = mix(c.U(), c.g, Math.min(1, k * 3));
-        return off(base, cos(a) * r, 0.2 + i * 0.24, sin(a) * r);
-      }, i === 14);
-    });
-    times(3, function (j) { hits.push(t + 360 + j * 220); });
-    return hits;
-  },
-  wave: function (c, t) {
-    times(7, function (i) {
-      const r = (i - 3) * 0.62 * c.size, bow = -Math.abs(i - 3) * 0.22;
-      put(c, t + 10 * i, 700, [0.62 * c.size, 0.62 * c.size, 0.62 * c.size], 0, function (k) { return c.w(c.p0, 0.6 + k * (c.d + 2) + bow, r, 0.3 + arc(k, 1.3) * c.size); }, i === 3);
-      put(c, t + 10 * i, 700, 0.3 * c.size, 1, function (k) { return c.w(c.p0, 1 + k * (c.d + 2) + bow, r, 0.75 + arc(k, 1.5) * c.size + sin(k * 18 + i) * 0.12); });
-    });
-    return [t + Math.round(700 * c.d / (c.d + 2)) - 40];
-  },
-  meteor: function (c, t) {
-    const n = c.n || 1, hits = [];
-    times(n, function (j) {
-      const p = n > 1 ? spot(j, n, c.r * 0.7) : [0, 0], side = j % 2 ? 3 : -3, from = t + j * 230;
-      const path = function (lag) { return function (k) { const q = clamp(easeIn(k) - lag, 0, 1); return off(mix(c.w(c.g, -4, side, 7), c.g, q), p[0] * q, 0.5 * q, p[1] * q); }; };
-      put(c, from, 620, 1.15 * c.size, 0, path(0), true);
-      put(c, from, 620, 0.6 * c.size, 1, path(0.09));
-      put(c, from, 620, 0.35 * c.size, 1, path(0.17));
-      ringAt(c, from + 600, 400, n > 1 ? 5 : 11, 0.36, function () { return off(c.g, p[0], 0, p[1]); }, function (k) { return 0.4 + (n > 1 ? 2 : c.r) * easeOut(k); }, function (k) { return 0.2 + arc(k, 1.1); });
-      hits.push(from + 600);
-    });
-    return hits;
-  },
-  nova: function (c, t) {
-    const n = c.n || 1, hits = [];
-    times(n, function (j) {
-      ringAt(c, t + j * 210, 520, 13, 0.36, c.U, function (k) { return 0.4 + (c.r || 3) * easeOut(k); }, function (k) { return 0.6 + j * 0.35 + arc(k, 0.4); }, j % 2 ? -0.2 : 0.2);
-      hits.push(t + j * 210 + 260);
-    });
-    put(c, t - 200, 420, 1.1, 1, function (k) { return off(c.A(), 0, k * 0.5, 0); });
-    return hits;
-  },
-  chain: function (c, t) {
-    const stops = [c.A()].concat((c.demo ? [c.t] : hostilesNear(c.id, c.g, c.r).slice(0, 3)).map(function (q) { return off(q.pos, 0, 0.9, 0); }));
-    if (stops.length < 3) stops.push(c.w(c.B(), 1.6, 1.4, 0.4), c.w(c.B(), 2.6, -1, -0.2));
-    for (let s = 0; s + 1 < stops.length; s++) {
-      times(6, function (i) {
-        put(c, t + s * 130 + i * 10, 260, i % 2 ? 0.18 : 0.26, i, function (k) { return off(mix(stops[s], stops[s + 1], (i + 0.5) / 6), sin(i * 3 + k * 30) * 0.25, cos(i * 2 + k * 30) * 0.3, 0); });
-      });
-    }
+  bullet: function (c, t) {      // まっすぐ速い弾
+    times(2, function (j) { rod(c, t + j * 130, 170, function (k) { return along(c, 0.8 + k * c.d); }, function (k) { return along(c, 1.9 + k * c.d); }, 0.24, j ? 1 : "White Neon"); });
+    flare(c, t, 120, function () { return along(c, 1.7); }, 0.7, ["White Neon", 1]);
     return [t + 150];
   },
-  disc: function (c, t) {
-    const n = c.n || 1, hits = [];
+
+  // --- 光線、息、波 ---
+  beam: function (c, t) {      // 1本の太い光線
+    const n = c.n || 1, thick = (n > 1 ? 0.26 : 0.34) * c.size, hits = [];
     times(n, function (j) {
-      times(4, function (i) {
-        put(c, t + j * 260, 920, 0.36, i, function (k) {
-          const a = i * TAU / 4 + k * 26, q = k < 0.5 ? easeOut(k * 2) : easeOut(2 - k * 2);
-          return off(c.w(mix(c.A(), c.B(), q), 0.2, sin(k * TAU) * (j % 2 ? -1.5 : 1.5), 0.1), cos(a) * 0.45, 0, sin(a) * 0.45);
-        }, i === 0);
-      });
-      splash(c, t + j * 260 + 400, c.B, 5, 1.2);
-      hits.push(t + j * 260 + 400, t + j * 260 + 540);
+      const y = n > 1 ? (j - (n - 1) / 2) * 0.62 : 0, a = c.w(c.A(), 0.8, 0, 0.05 + y), at = t + j * 150;
+      times(3, function (i) { rod(c, at + i * 35, 520 - i * 35, function () { return mix(a, c.w(c.B(), 0, 0, y), i / 3); }, function () { return mix(a, c.w(c.B(), 0, 0, y), (i + 1) / 3); }, thick, "White Neon"); });
+      times(2, function (i) { rod(c, at + 50, 430, function (k) { const q = k * 30 + i * Math.PI; return off(a, 0, cos(q) * thick * 0.62, 0); }, function (k) { const q = k * 30 + i * Math.PI; return off(c.w(c.B(), 0, 0, y), 0, cos(q) * thick * 0.62, 0); }, thick * 0.55, i && c.mv.el !== "light" ? 0 : 1); });
+      times(3, function (i) { put(c, at + 60 + i * 90, 240, thick * 1.9, 1, function (k) { return spin3(mix(a, c.w(c.B(), 0, 0, y), k), -c.af, k * 9); }); });
+      hits.push(at + 180);
     });
     return hits;
   },
-  prison: function (c, t) {
-    times(14, function (i) {
-      const y = 1 - (i + 0.5) / 7, a = i * 2.4, q = Math.sqrt(1 - y * y);
-      put(c, t + i * 12, 980, 0.36, i, function (k) {
-        const r = k < 0.45 ? 2.6 - 1.7 * easeOut(k / 0.45) : k < 0.72 ? 0.9 + sin(k * 120) * 0.05 : 0.9 + (k - 0.72) * 9;
-        return off(c.B(), cos(a) * q * r, y * r, sin(a) * q * r);
-      });
-    });
-    return [t + 720];
-  },
-  helix: function (c, t) {
-    const n = c.n || 2, hits = [];
-    times(14, function (i) {
-      const strand = i % 2, m = Math.floor(i / 2);
-      put(c, t + m * 22, 760, 0.32, strand, function (k) {
-        const q = k * (c.d + 1.2) - m * 0.3, a = m * 0.8 + k * 16 + strand * Math.PI;
-        return c.w(along(c, Math.max(0.4, q)), 0, cos(a) * 0.55, sin(a) * 0.55);
-      }, m === 0);
-    });
-    times(n, function (j) { hits.push(t + 420 + j * 110); });
+  rainbeam: function (c, t) {      // 7色の光線がよじれて飛ぶ
+    const n = c.n || 5, a = function () { return c.w(c.A(), 1.2, 0, 0); }, m = c.el.blocks.length, hits = [];
+    times(m, function (i) { rod(c, t + i * 40, 1000 - i * 40, function (k) { const q = i * TAU / m + k * 9; return c.w(a(), 0, cos(q) * 0.3, sin(q) * 0.3); }, function (k) { const q = i * TAU / m + k * 9; return c.w(c.B(), 0.4, cos(q) * 0.75, sin(q) * 0.75); }, 0.34 * c.size, i); });
+    rod(c, t, 1000, a, c.B, 0.5 * c.size, "White Neon");
+    times(n, function (j) { hits.push(t + 160 + j * 150); });
     return hits;
   },
-  breath: function (c, t) {
+  scan: function (c, t) {      // 長い光線を横になぎ払う
+    const at = function (k, m, y) { const a = -1 + easeOut(k) * 2; return c.w(c.U(), cos(a) * m, sin(a) * m, y); }, D = c.d + 1.8;
+    rod(c, t, 760, function (k) { return at(k, 0.7, 0.95); }, function (k) { return at(k, D, 0.75); }, 0.34, "White Neon");
+    rod(c, t, 760, function (k) { return at(Math.max(0, k - 0.05), 0.7, 0.95); }, function (k) { return at(Math.max(0, k - 0.05), D, 0.75); }, 0.22, 1);
+    times(8, function (i) { put(c, t + 60 + i * 75, 420, 0.3, i, function (k) { const p = at(i / 8, D * 0.92, 0.2); return off(p, 0, arc(k, 1.3), 0); }); });
+    return [t + 330];
+  },
+  zig: function (c, t) {      // 折れ曲がった稲妻
+    const n = 6;
+    times(3, function (j) {
+      const p = function (i) { return off(mix(c.w(c.A(), 0.6, 0, 0), c.B(), i / n), 0, i === 0 || i === n ? 0 : (i + j) % 2 ? 0.7 : -0.55, 0); };
+      times(n, function (i) { rod(c, t + j * 170 + i * 14, 165, function () { return p(i); }, function () { return p(i + 1); }, 0.3, i % 2 ? "White Neon" : 0); });
+    });
+    return [t + 100];
+  },
+  thunder: function (c, t) {      // 空から雷が落ちる
     const n = c.n || 2, hits = [];
-    times(18, function (i) {
-      const wide = 0.32, a = i * 2.4, q = Math.sqrt((i % 6 + 0.5) / 6);
-      put(c, t + i * 32, 400, 0.18 + (i % 3) * 0.09, i, function (k) { const m = 0.5 + easeOut(k) * (c.d + 0.4); return c.w(along(c, m), 0, cos(a) * q * m * wide, sin(a) * q * m * wide * 0.6); }, i % 4 === 0);
+    times(n, function (j) {
+      const p = c.r > 3 || n > 3 ? spot(j, n, c.r * 0.8) : [sin(j * 2) * 0.4, cos(j * 2) * 0.4];
+      skyBolt(c, t + j * 120, off(c.g, p[0], 0.05, p[1]), j);
+      hits.push(t + j * 120 + 50);
+    });
+    return hits.slice(0, 4);
+  },
+  breath: function (c, t) {      // 口からはく息。先へ行くほど広がる
+    const n = c.n || 2, hits = [];
+    times(20, function (i) {
+      const a = i * 2.4, q = Math.sqrt((i % 5 + 0.5) / 5);
+      put(c, t + i * 32, 430, 0.26 + (i % 3) * 0.13, i, function (k) { const m = 0.6 + easeOut(k) * (c.d + 0.5); return spin3(c.w(along(c, m), 0, cos(a) * q * m * 0.3, sin(a) * q * m * 0.24), a + k * 3, k * 4); }, i % 5 === 0);
     });
     times(n, function (j) { hits.push(t + 260 + j * 190); });
     return hits;
   },
-  bloom: function (c, t) {
-    times(8, function (i) {
-      const a = i * TAU / 8;
-      put(c, t, 1000, [0.6, 0.18, 0.6], 0, function (k) { const o = arc(k, 1); return off(c.g, cos(a + k) * (0.2 + o * 1.7), 0.25 + o * 0.9, sin(a + k) * (0.2 + o * 1.7)); });
-      if (i % 2) put(c, t + 80, 900, 0.36, 1, function (k) { const o = arc(k, 1); return off(c.g, cos(a - k * 2) * o * 0.8, 0.5 + o * 1.5, sin(a - k * 2) * o * 0.8); });
-    });
-    return [t + 420, t + 640];
+  rings: function (c, t) {      // 輪になって広がる音や波
+    const n = c.n || 1, m = c.mv.el === "wind" ? 1 : 3, hits = [];
+    times(m, function (j) { tube(c, t + j * 160, 620, 9, m > 1 ? 1 : 1.2, m > 1 ? 0.18 : 0.42, j % 2 ? 0 : 1, function (k) { return mix(c.w(c.A(), 0.5, 0, 0), c.w(c.B(), 0.6, 0, 0), k); }, function (k) { return m > 1 ? 0.3 + k * (0.9 + c.r * 0.2) : 0.55 + k * 0.65; }); });
+    times(n, function (j) { hits.push(t + 520 + j * 150); });
+    return hits;
   },
-  scan: function (c, t) {
-    times(11, function (i) {
-      put(c, t, 720, 0.36, i, function (k) { const a = -0.95 + k * 1.9, m = 0.7 + i * Math.max(0.5, (c.d + 1.5) / 11); return c.w(c.U(), cos(a) * m, sin(a) * m, 0.85); }, i === 10);
+  wave: function (c, t) {      // 大波。青い壁の上に白い波がしらが巻く
+    const S = c.size, D = c.d + 2.4, m = 7;
+    times(m, function (i) {
+      const r = (i - 3) * 0.72 * S, bow = -Math.abs(i - 3) * 0.24, y = function (k) { return arc(0.15 + k * 0.75, 1.15) * S; };
+      put(c, t + 8 * i, 800, [0.74 * S, 1.5 * S, 0.7 * S], i % 2 ? 1 : 0, function (k) { return spin3(c.w(c.p0, 0.4 + k * D + bow, r, y(k) - 0.1), -c.af - Math.PI / 2, 0); });
+      put(c, t + 8 * i, 800, [0.74 * S, 0.34 * S, 0.8 * S], "White Concrete", function (k) { return spin3(c.w(c.p0, 0.85 + k * D + bow, r, y(k) + 0.78 * S + sin(k * 20 + i) * 0.1), -c.af - Math.PI / 2, 0); });
     });
-    return [t + 340];
+    return [t + Math.round(800 * c.d / D) - 60];
   },
-  hole: function (c, t) {
-    put(c, t, 1200, 0.95 * c.size, "Black Concrete", function (k) { return off(c.g, 0, 1.2 + sin(k * 10) * 0.08, 0); });
-    times(14, function (i) {
-      put(c, t + i * 20, 1150, 0.26, 1, function (k) { const q = 1 - (k * 2 + i / 14) % 1, a = i * 2.4 + k * 9; return off(c.g, cos(a) * q * c.r * 0.75, 1.2 + (i % 5 - 2) * 0.35 * q, sin(a) * q * c.r * 0.75); });
+  ride: function (c, t, a) {      // 足元の板に乗る
+    prop(c, 0, t + 420, a, 2.3, { front: 0, deep: 5, path: function (k) { return { p: off(c.u.pos, 0, 0.05, 0), r: 0.1 + sin(k * 12) * 0.08, x: form(k, 0.1, 0.92) }; } });
+    return [t];
+  },
+  serpent: function (c, t, a) {      // 頭のある長い体が、うねって巻きつく
+    const n = c.n || 1, m = 12, S = c.size, hits = [], at = function (q) {
+      if (q <= 0) return c.A();
+      if (q < 1) return c.w(mix(c.A(), c.B(), q), 0, sin(q * 8) * 0.9 * (1 - q * 0.4), sin(q * 9) * 0.6 + 0.3);
+      const w = (q - 1) * TAU * 1.4;
+      return off(c.B(), cos(w) * 1.3, (q - 1) * 2.4 - 0.3, sin(w) * 1.3);
+    }, step = 0.48 / (c.d + 1.5), go = function (k, i) { return k * 1.75 - i * step; };
+    times(m, function (i) { rod(c, t + 60 + i * 8, 1200 - i * 8, function (k) { return at(go(k, i + 1)); }, function (k) { return at(go(k, i) + 0.02); }, (0.66 - i * 0.035) * S, (i % 3 === 2) === (a === "shead") ? 0 : 1, 0.72 * S); });
+    prop(c, t + 40, 1230, a, 1.7 * S, { front: 0, ax: 0.25, deep: 4, path: function (k) { const q = go(k, -0.6), v = at(q), w = at(q + 0.04), s = (w[0] - v[0]) * c.hF[0] + (w[2] - v[2]) * c.hF[1]; return { p: v, r: q < 1 ? clamp(Math.atan2(w[1] - v[1], Math.abs(s) + 0.05), -0.8, 0.8) : 0.2, y: q < 1 ? 0 : -(q - 1) * TAU * 1.4, x: form(k, 0.05, 0.94) }; } });
+    times(n, function (j) { hits.push(t + 730 + j * 150); });
+    return hits;
+  },
+  tornado: function (c, t) {      // 上へ広がる竜巻
+    const S = Math.max(1, c.r * 0.33), hits = [];
+    times(6, function (i) { times(4, function (j) {
+      const r = (0.35 + i * 0.22) * S;
+      put(c, t + i * 25, 1080, [r * 1.5, 0.26 + i * 0.03, 0.14], j % 2 ? 1 : i === 5 ? "White Neon" : 0, function (k) { const a = j * TAU / 4 + i * 0.5 + k * TAU * 3.4, p = mix(c.U(), c.g, Math.min(1, k * 3)); return spin3(off(p, cos(a) * r + sin(k * 9 + i * 0.5) * 0.15 * i, 0.25 + i * 0.52, sin(a) * r), -a - Math.PI / 2, 0.14); });
+    }); });
+    times(3, function (j) { hits.push(t + 360 + j * 220); });
+    return hits;
+  },
+  swirl: function (c, t, a) {      // 小さな物が、らせんを描いて舞い上がる
+    const n = 7;
+    times(n, function (i) { prop(c, t + i * 70, 1000, a, 0.72, { front: 0, view: true, deep: 2, path: function (k) { const q = i * 1.7 + k * 7, r = 1.5 - k * 0.5; return { p: off(host(c), cos(q) * r, 0.2 + k * 2.6, sin(q) * r), r: k * 6 + i, x: form(k, 0.1, 0.85) }; } }); });
+    return [t + 300, t + 620];
+  },
+  blaze: function (c, t) {      // 炎が燃え上がる
+    times(3, function (i) { const q = i * TAU / 3 + 0.5; prop(c, t + i * 60, 820 - i * 60, "flame", (i ? 1.3 : 1.7) * c.size, { view: true, ay: 0, path: function (k) { return { p: off(atV(c, host(c), [0, -0.8, 0.8][i], 0), 0, 0.05 + Math.abs(sin(k * 16 + q)) * 0.18, 0), r: sin(k * 13 + i * 2) * 0.12, x: form(k, 0.12, 0.8) }; } }); });
+    return [t];
+  },
+  pillar: function (c, t) {      // 地面から太い柱が噴き上がる
+    times(7, function (i) { put(c, t + i * 30, 900 - i * 30, [1.5 - i * 0.12, 0.85, 1.5 - i * 0.12], i % 3 === 2 ? "Yellow Neon" : i, function (k) { return spin3(off(c.g, 0, -0.4 + (0.8 + i * 0.75) * easeOut(Math.min(1, k * 4)) - Math.max(0, k - 0.85) * 14, 0), k * 5 + i * 0.5, 0); }); });
+    hoop(c, t + 60, 760, 8, 1.6, 0.24, ALL, function () { return c.g; }, function () { return Math.max(1.5, c.r * 0.6); }, function (k) { return 0.2 + k * 4; }, 1);
+    return [t + 160];
+  },
+  freeze: function (c, t) {      // 氷のかたまりに閉じこめて、割れる
+    put(c, t, 900, [1.5, 2.3, 1.5], "Ice", function () { return off(c.T(), 0, 1.15, 0); });
+    times(5, function (i) { const q = i * TAU / 5; rod(c, t + i * 25, 880 - i * 25, function () { return off(c.T(), cos(q) * 0.6, 0, sin(q) * 0.6); }, function () { return off(c.T(), cos(q) * 1.35, 1.1 + (i % 2) * 0.5, sin(q) * 1.35); }, 0.32, i % 2 ? "Ice" : "Light Blue Neon"); });
+    splash(c, t + 900, c.B, 8, 1.9);
+    return [t];
+  },
+  prison: function (c, t) {      // 氷が集まって固まり、大爆発する
+    times(12, function (i) {
+      const y = 1 - (i + 0.5) / 6, a = i * 2.4, q = Math.sqrt(1 - y * y);
+      put(c, t + i * 10, 1050, [0.7, 0.5, 0.5], i, function (k) { const r = k < 0.42 ? 3 - 2.1 * easeOut(k / 0.42) : k < 0.7 ? 0.9 + sin(k * 120) * 0.06 : 0.9 + (k - 0.7) * 12; return spin3(off(c.B(), cos(a) * q * r, y * r, sin(a) * q * r), a, y + (k > 0.7 ? k * 9 : 0)); });
     });
-    splash(c, t + 1180, function () { return off(c.g, 0, 1.2, 0); }, 8, 2.4);
-    return [t + 500, t + 1180];
+    put(c, t + 420, 330, [1.3, 1.7, 1.3], "Ice", c.B);
+    flare(c, t + 740, 220, c.B, 2, ["White Neon", 1, "White Neon", 1]);
+    return [t + 740];
   },
   bubbles: function (c, t) {
     const n = c.n || 3, hits = [];
+    times(n * 2, function (i) {
+      const S = 0.42 + (i % 3) * 0.2, x = sin(i * 2) * 1.2;
+      put(c, t + i * 60, 820, S, i % 2 ? "Light Blue Glass" : "White Glass", function (k) { return spin3(c.w(mix(c.A(), c.B(), k), 0, x * arc(k, 1) + sin(k * 14 + i) * 0.12, arc(k, 1.3) + cos(k * 12 + i) * 0.15), k * 2, 0); });
+      if (i % 2) { splash(c, t + i * 60 + 810, c.B, 3, 0.9); hits.push(t + i * 60 + 810); }
+    });
+    return hits;
+  },
+  vortex: function (c, t) {      // 地面にできる大きな渦
+    const R = Math.max(1.8, c.r || 1.8);
+    put(c, t, 1300, [1.1, 0.08, 1.1], "Black Concrete", function (k) { return spin3(off(c.g, 0, 0.07, 0), k * 9, 0); });
+    times(3, function (j) { hoop(c, t + j * 60, 1240 - j * 60, 6, R * (0.42 + j * 0.27), 0.3, ALL, function () { return c.g; }, function (k) { return R * (0.42 + j * 0.27) * (1 - k * 0.25); }, function (k, i) { return 0.12 + j * 0.16 + sin(k * 14 + i) * 0.06; }, 1.8 - j * 0.35); });
+    times(5, function (i) { put(c, t + i * 160, 520, 0.26, i, function (k) { const q = i * 2.4 + k * 8, r = R * (1 - k); return off(c.g, cos(q) * r, 0.5 - k * 0.4, sin(q) * r); }); });
+    return [t + 300, t + 800].slice(0, c.mv.type === "hinder" ? 1 : 2);
+  },
+  hole: function (c, t) {      // 何もかも吸いこむ黒い球
+    const mid = function () { return off(c.g, 0, 1.4, 0); };
+    times(3, function (i) { put(c, t, 1250, 1.25 * c.size, i === 2 ? "Obsidian" : "Black Concrete", function (k) { return spin3(mid(), k * 5 + i, i * 0.8 + k * 3); }); });
+    hoop(c, t, 1250, 9, 1.7, 0.14, "Purple Neon", mid, function (k) { return 1.75 + sin(k * 20) * 0.1; }, function () { return 0; }, 2);
+    times(12, function (i) { put(c, t + i * 25, 1150, [0.6, 0.12, 0.12], i % 2 ? 1 : "White Neon", function (k) { const q = 1 - (k * 2 + i / 12) % 1, a = i * 2.4 + k * 9; return spin3(off(mid(), cos(a) * q * 3, (i % 5 - 2) * 0.4 * q, sin(a) * q * 3), -a, 0); }); });
+    flare(c, t + 1200, 260, mid, 2.3, ["White Neon", 1, "White Neon", 1]);
+    return [t + 500, t + 1200];
+  },
+  rain: function (c, t) {      // 小さな粒が降りそそぐ
+    const n = 11, hits = [];
     times(n, function (i) {
-      put(c, t + i * 110, 860, 0.34 + (i % 3) * 0.13, i % 2 ? 1 : 0, function (k) { return c.w(mix(c.A(), c.B(), k), 0, sin(i * 2) * arc(k, 1.2) + sin(k * 14 + i) * 0.12, arc(k, 1.5) + cos(k * 12 + i) * 0.15); });
-      splash(c, t + i * 110 + 850, c.B, 3, 0.7);
-      hits.push(t + i * 110 + 850);
+      const p = spot(i, n, c.r || 1.5);
+      put(c, t + i * 60, 460, [0.36, 0.42, 0.36], i, function (k) { return spin3(off(c.g, p[0], 0.2 + 5.5 * (1 - easeIn(k)), p[1]), k * 5, k * 3); });
+      put(c, t + i * 60 + 450, 260, 0.24, 1, function (k) { return off(c.g, p[0] * 1.15, 0.2 + arc(k, 0.8), p[1] * 1.15); });
+    });
+    times(3, function (j) { hits.push(t + 450 + j * 200); });
+    return hits;
+  },
+  drop: function (c, t, a) {      // 剣や矢や星が、次々に降って地面に刺さる
+    const n = c.n || 5, S = c.size, hits = [], long = /sword|arrow/.test(a);
+    times(n, function (i) {
+      const p = spot(i, n, (c.r || 1.6) * 0.85), L = (long ? 2.3 : 1.15) * S, at = t + i * 85;
+      prop(c, at, 760, a, L, { front: 0, view: true, ax: long ? 1 : 0.5, ay: long ? 0.5 : 0, path: function (k) { const q = easeIn(Math.min(1, k * 2.4)); return { p: off(c.g, p[0], 0.02 + 7 * (1 - q), p[1]), r: long ? -Math.PI / 2 + (k > 0.42 ? sin(k * 60) * 0.05 * (1 - k) : 0) : (1 - q) * 6, x: form(k, 0, 0.84) }; } });
+      hits.push(at + 320);
     });
     return hits;
   },
-  cross: function (c, t) {
-    times(4, function (d) {
-      const a = d * TAU / 4 + 0.785;
-      times(3, function (i) { put(c, t + 60 + i * 90, 420, [0.55, 0.7 + (2 - i) * 0.3, 0.55], i, function (k) { return off(c.g, cos(a) * (i + 1) * c.r / 3, arc(k, 1.2) - 0.3, sin(a) * (i + 1) * c.r / 3); }); });
-    });
-    times(3, function (i) { put(c, t, 360, 0.7 - i * 0.12, i, function (k) { return off(c.g, 0, 0.5 + i * 0.75 + 3 * (1 - Math.min(1, k * 4)), 0); }); });
-    return [t + 150];
-  },
-  swords: function (c, t) {
-    const n = c.n || 5, hits = [];
-    times(n, function (j) {
-      const a = j * TAU / n, r = Math.max(1.3, c.r * 0.5), drop = 420 + j * 100, ms = drop + 260;
-      const y = function (k) { const at = k * ms; return at < drop ? 3 + Math.min(1, at / 200) * 0.6 : 3.6 - 3 * easeIn(Math.min(1, (at - drop) / 130)); };
-      const at = function (k) { const q = k * ms < drop ? 1 : 1 - 0.65 * Math.min(1, (k * ms - drop) / 130); return [cos(a + Math.min(drop, k * ms) * 0.002) * r * q, sin(a + Math.min(drop, k * ms) * 0.002) * r * q]; };
-      put(c, t, ms, [0.18 * c.size, 1.15 * c.size, 0.18 * c.size], 0, function (k) { const p = at(k); return off(c.T(), p[0], y(k), p[1]); });
-      put(c, t, ms, [0.5 * c.size, 0.14, 0.5 * c.size], 1, function (k) { const p = at(k); return off(c.T(), p[0], y(k) + 0.6 * c.size, p[1]); });
-      hits.push(t + drop + 130);
-    });
-    return hits;
-  },
-  comet: function (c, t) {
-    times(7, function (i) {
-      put(c, t + i * 28, 640, i ? 0.36 - i * 0.03 : 0.6, i ? 1 : 0, function (k) { return c.w(mix(c.A(), c.B(), easeIn(k)), 0, arc(k, 2.8), arc(k, 1.6)); }, i === 6);
-    });
-    splash(c, t + 620, c.B, 7, 1.5);
-    return [t + 620];
-  },
-  field: function (c, t) {
+  field: function (c, t) {      // 地面が光り、雷があちこちに落ちる
+    hoop(c, t - 80, 1300, 10, c.r * 0.9, 0.14, 1, function () { return c.g; }, function () { return c.r * 0.92; }, function (k) { return 0.1 + Math.abs(sin(k * 20)) * 0.1; }, 0.3);
     const hits = [];
-    times(14, function (i) {
-      const p = spot(i, 14, c.r);
-      put(c, t + i * 65, 190, [0.24, 3.2, 0.24], i, function (k) { return off(c.g, p[0] + sin(k * 40) * 0.06, 1.6, p[1]); }, i % 3 === 0);
-    });
+    times(8, function (i) { const p = spot(i, 8, c.r * 0.85); skyBolt(c, t + i * 110, off(c.g, p[0], 0.05, p[1]), i); });
     times(3, function (j) { hits.push(t + 140 + j * 300); });
     return hits;
   },
-  orbital: function (c, t) {
+  cross: function (c, t) {      // 地面に十字の光が走る
+    times(2, function (d) { const q = c.af + d * Math.PI / 2 + 0.4; put(c, t, 640, [c.r * 2, 0.16, 0.42], d ? 1 : "White Neon", function () { return spin3(off(c.g, 0, 0.1 + d * 0.02, 0), -q, 0); }); times(4, function (i) { const m = (i % 2 ? 1 : -1) * (1 + Math.floor(i / 2)) * c.r / 2.3; put(c, t + 60 + i * 35, 420, [0.4, 2.2, 0.4], i, function (k) { return off(c.g, cos(q) * m, arc(k, 1.9) - 0.9, sin(q) * m); }); }); });
+    skyBolt(c, t + 60, c.g, 3);
+    return [t + 130];
+  },
+  nova: function (c, t) {      // 体から光の輪が爆発する
+    const n = c.n || 1, hits = [], R = c.r || 3;
+    flare(c, Math.max(0, t - 240), 460, c.A, 1.7, ["White Neon", 1, "White Neon", 1]);
+    times(n, function (j) {
+      hoop(c, t + j * 200, 560, 12, R * 0.85, 0.28, j % 2 ? 0 : 1, c.U, function (k) { return 0.5 + R * easeOut(k); }, function (k) { return 0.6 + j * 0.45 + arc(k, 0.3); }, j % 2 ? -0.25 : 0.25);
+      hits.push(t + j * 200 + 260);
+    });
+    return hits;
+  },
+  chain: function (c, t) {      // 敵から敵へ飛び移る電気
+    const stops = [c.A()].concat((c.demo ? [c.t] : hostilesNear(c.id, c.g, c.r).slice(0, 3)).map(function (q) { return off(q.pos, 0, 0.9, 0); }));
+    if (stops.length < 3) stops.push(c.w(c.B(), 1.8, 1.8, 0.5), c.w(c.B(), 2.8, -1.2, -0.2));
+    for (let s = 0; s + 1 < stops.length; s++) times(2, function (j) { jag(c, t + s * 140 + j * 150, 190, stops[s], stops[s + 1], 0.2, 4, 0.5, s + j * 3); });
+    for (let s = 1; s < stops.length; s++) flare(c, t + s * 140, 220, function () { return stops[s]; }, 0.9, ["White Neon", 1]);
+    return [t + 150];
+  },
+  helix: function (c, t) {      // 2本の炎がよじれながら進む
+    const n = c.n || 2, hits = [];
+    times(16, function (i) {
+      const s = i % 2, m = Math.floor(i / 2);
+      put(c, t + m * 20, 800, 0.55 - m * 0.03, s ? "Yellow Neon" : i % 4 ? 1 : 0, function (k) { const q = k * (c.d + 1.4) - m * 0.34, a = m * 0.7 + k * 16 + s * Math.PI; return spin3(c.w(along(c, Math.max(0.4, q)), 0, cos(a) * 0.75, sin(a) * 0.75), a, a); }, m === 0);
+    });
+    times(n, function (j) { hits.push(t + 440 + j * 110); });
+    return hits;
+  },
+  bloom: function (c, t) {      // 相手の足元で、大きな花がひらく
+    put(c, t, 1250, [0.3, 1.1, 0.3], "Lime Neon", function (k) { return off(c.g, 0, -0.5 + easeOut(Math.min(1, k * 5)), 0); });
+    times(8, function (i) { const a = i * TAU / 8, o = function (k) { return easeOut(clamp(k * 3 - 0.3, 0, 1)); }; put(c, t + 60, 1190, [1.35, 0.2, 0.8], i % 2 ? "Pink Concrete" : 1, function (k) { const r = 0.35 + o(k) * 0.95; return spin3(off(c.g, cos(a) * r, 1.05 + o(k) * 0.25 + (k > 0.85 ? (k - 0.85) * 6 : 0), sin(a) * r), -a, 1.3 - o(k) * 1.05); }); });
+    put(c, t + 60, 1190, [0.9, 0.5, 0.9], "Yellow Neon", function (k) { return spin3(off(c.g, 0, 1.15, 0), k * 4, 0); });
+    times(6, function (i) { put(c, t + 480 + i * 60, 520, 0.2, 1, function (k) { const p = spot(i, 6, 1.4); return off(c.g, p[0], 1.3 + k * 1.8, p[1]); }); });
+    return [t + 420, t + 640];
+  },
+  orbital: function (c, t, a) {      // まわりを回る星が、いっせいにぶつかる
     const n = c.n || 3, hits = [];
-    times(n * 3, function (i) {
-      const m = i % n, lag = Math.floor(i / n) * 0.05;
-      put(c, t, 1100, i < n ? 0.55 : 0.24, i < n ? 0 : 1, function (k) { const q = Math.max(0, k - lag), a = m * TAU / n + q * TAU * 2.4; return off(c.B(), cos(a) * (2.6 - 2.3 * easeIn(q)), sin(a + m) * 0.6, sin(a) * (2.6 - 2.3 * easeIn(q))); });
-    });
-    splash(c, t + 1080, c.B, 8, 1.8);
-    times(n, function (j) { hits.push(t + 1000 + j * 60); });
+    times(n, function (i) { prop(c, t, 1150, a, 1.8, { front: 0, view: true, deep: 4, path: function (k) { const q = i * TAU / n + k * TAU * 2.2, r = 2.8 - 2.5 * easeIn(k); return { p: off(c.B(), cos(q) * r, sin(q + i) * 0.5 + 0.2, sin(q) * r), r: 0.35, x: form(k, 0.08, 0.96) }; } }); });
+    hoop(c, t, 1150, 10, 2.6, 0.06, 1, c.B, function (k) { return 2.8 - 2.5 * easeIn(k); }, function () { return 0.2; }, 0.5);
+    times(n, function (j) { hits.push(t + 1060 + j * 60); });
     return hits;
   },
-  cannon: function (c, t) {
-    const n = c.n || 1, m = clamp(Math.ceil(c.d / 0.8), 4, 10), hits = [], mouth = function () { return along(c, 1.1); };
-    times(9, function (i) {
-      const a = i * 2.4;
-      put(c, t - 100, 430, 0.24, i, function (k) { const r = 2.2 * (1 - k); return c.w(mouth(), sin(i) * r * 0.5, cos(a) * r, sin(a) * r); });
-    });
-    put(c, t, 340, 0.8 * c.size, 1, mouth);
-    times(m, function (i) {
-      put(c, t + 330 + i * 12, 300 + n * 130, 0.78 * c.size, i, function (k) { return c.w(mix(mouth(), c.B(), (i + 1) / m), 0, sin(k * 60 + i) * 0.09, cos(k * 60 + i) * 0.09); }, i === m - 1);
-    });
-    times(n, function (j) { hits.push(t + 480 + j * 130); });
-    splash(c, hits[0], c.B, 8, 2);
-    return hits;
-  },
-  rings: function (c, t) {
-    const n = c.n || 1, hits = [];
-    times(3, function (j) {
-      times(7, function (i) {
-        const a = i * TAU / 7;
-        put(c, t + j * 150, 560, 0.22 + j * 0.03, i, function (k) { const r = 0.25 + k * (0.7 + c.r * 0.25) + j * 0.1; return c.w(mix(c.A(), c.B(), k), 0, cos(a) * r, sin(a) * r); });
-      });
-    });
-    times(n, function (j) { hits.push(t + 540 + j * 150); });
-    return hits;
-  },
-  moth: function (c, t) {
-    times(9, function (i) {
-      const side = i % 2 ? 1 : -1, m = Math.floor((i + 1) / 2);
-      put(c, t, 900, i ? [0.4, 0.12, 0.4] : 0.34, i ? 1 : 0, function (k) {
-        const flap = Math.abs(sin(k * 22)), base = c.w(mix(c.A(), c.B(), k), 0, sin(k * 9) * 0.9 * (1 - k), arc(k, 1.2));
-        return i ? c.w(base, m > 2 ? -0.35 : 0.1, side * (0.3 + (m % 2) * 0.35) * (1 - flap * 0.4), flap * (0.35 + (m % 2) * 0.35)) : base;
-      }, i === 0);
-    });
-    splash(c, t + 880, c.B, 6, 1.3);
-    return [t + 880];
-  },
-  serpent: function (c, t) {
-    const n = c.n || 1, hits = [];
-    times(12, function (i) {
-      put(c, t + 10, 1150, i ? 0.44 - i * 0.022 : 0.7, i % 3 ? 0 : 1, function (k) {
-        const q = k * 1.7 - i * 0.05;
-        if (q < 0) return c.A();
-        if (q < 1) return c.w(mix(c.A(), c.B(), q), 0, sin(q * 9) * 1.1 * (1 - q * 0.4), sin(q * 7) * 0.45 + 0.2);
-        const a = (q - 1) * TAU * 1.5;
-        return off(c.B(), cos(a) * 1.2, (q - 1) * 2.4 - 0.4, sin(a) * 1.2);
-      }, i === 0);
-    });
-    times(n, function (j) { hits.push(t + 690 + j * 150); });
-    return hits;
-  },
-  arrows: function (c, t) {
-    const n = c.n || 6, hits = [];
-    times(n, function (i) {
-      const p = spot(i, n, c.r ? c.r * 0.8 : 0.5);
-      put(c, t + i * 55, 680, [0.16, 0.55, 0.16], 0, function (k) { return off(mix(c.A(), off(c.T(), p[0], 0.3, p[1]), k), 0, arc(k, 3.6), 0); }, i % 3 === 0);
-      put(c, t + i * 55, 680, 0.24, 1, function (k) { return off(mix(c.A(), off(c.T(), p[0], 0.3, p[1]), k), 0, arc(k, 3.6) + (k < 0.5 ? 0.35 : -0.35), 0); });
-    });
-    times(Math.min(4, n), function (j) { hits.push(t + 670 + j * Math.round(55 * n / 4)); });
-    return hits;
-  },
-  mines: function (c, t) {
+  mines: function (c, t) {      // 光る地雷をばらまき、順番に爆発
     const n = c.n || 4, hits = [];
     times(n, function (i) {
-      const p = spot(i, n, c.r * 0.7), boom = 780 + i * 110;
-      put(c, t, boom, 0.42, i, function (k) { const q = Math.min(1, k * boom / 340); return off(mix(c.A(), off(c.g, p[0], 0.22, p[1]), q), 0, arc(q, 1.8) + (q === 1 ? Math.abs(sin(k * 40)) * 0.12 : 0), 0); });
-      splash(c, t + boom, function () { return off(c.g, p[0], 0.4, p[1]); }, 5, 1.4);
+      const p = spot(i, n, c.r * 0.7), boom = 800 + i * 110, at = function (k) { const q = Math.min(1, k * boom / 340); return off(mix(c.A(), off(c.g, p[0], 0.2, p[1]), q), 0, arc(q, 2), 0); };
+      put(c, t, boom, [0.7, 0.25, 0.7], "Gray Concrete", at);
+      put(c, t, boom, [0.3, 0.3, 0.3], i % 2 ? "Red Neon" : "Yellow Neon", function (k) { return off(at(k), 0, 0.2 + Math.max(0, sin(k * 50)) * 0.12, 0); });
+      flare(c, t + boom, 220, function () { return off(c.g, p[0], 0.8, p[1]); }, 1.3, ["White Neon", 1, "White Neon"]);
+      splash(c, t + boom, function () { return off(c.g, p[0], 0.4, p[1]); }, 4, 1.5);
       hits.push(t + boom);
     });
     return hits;
   },
+  suck: function (c, t) {      // 相手から力を吸いとる
+    times(7, function (i) { put(c, t + i * 70, 560, 0.24 + (i % 3) * 0.08, c.mv.el === "metal" ? ["Block of Iron", "Gray Concrete"][i % 2] : i % 2 ? "Red Neon" : "Pink Neon", function (k) { const q = i * 1.9; return c.w(mix(c.B(), c.A(), easeIn(k)), 0, cos(q) * arc(k, 0.9), sin(q) * arc(k, 0.5) + arc(k, 0.8)); }); });
+    return [t];
+  },
 
-  // --- サポート技 ---
-  notes: function (c, t) {
-    times(5, function (i) {
-      const a = i * TAU / 5, at = function (k) { return off(c.K(), cos(a + k * 5) * 1.2, 1 + Math.abs(sin(k * 9 + i)) * 0.7 + k * 0.8, sin(a + k * 5) * 1.2); };
-      put(c, t + i * 60, 1100, 0.3, 0, at);
-      put(c, t + i * 60, 1100, [0.1, 0.6, 0.1], 1, function (k) { return off(at(k), 0.14, 0.4, 0); });
-    });
+  // --- 体に付ける、頭の上に出す ---
+  hold: function (c, t, a) {      // 相棒が手に持ってかまえる
+    const L = (/cannon/.test(a) ? 2 : 1.5) * Math.min(1.3, c.size);
+    prop(c, Math.max(0, t - 300), 1150, a, L, { front: 0.35, deep: 3, path: function (k) { const at = k * 1150 - 300; return { p: atF(c, c.U(), 0.75 - (at > 0 && at < 260 ? arc(at / 260, 0.35) : 0), 1.05), r: at > 0 && at < 260 ? arc(at / 260, 0.25) : /wand|mic/.test(a) ? sin(k * 14) * 0.2 : 0, x: form(k, 0.12, 0.88) }; } });
     return [t + 250];
   },
-  halo: function (c, t) {
-    times(2, function (j) {
-      ringAt(c, t + j * 260, 760, 9, 0.24 + j * 0.06, c.K, function (k) { return 1.1 + arc(k, 0.3); }, function (k) { return 0.1 + k * 2.3; }, j ? -0.6 : 0.6);
-    });
-    return [t + 250];
+  loom: function (c, t, a) {      // 大きな顔が現れて、相手にせまる
+    const L = 2.8 * c.size;
+    prop(c, Math.max(0, t - 200), 1150, a, L, { view: true, deep: 3, path: function (k) { const q = k < 0.5 ? 0 : easeIn(Math.min(1, (k - 0.5) / 0.35)); return { p: atV(c, mix(off(c.U(), 0, 2.4, 0), off(c.T(), 0, 1.2, 0), q), k > 0.25 && k < 0.5 ? sin(k * 110) * 0.07 : 0, k < 0.2 ? -0.8 * (1 - k * 5) : 0), x: form(k, 0.16, 0.86) }; } });
+    return [Math.max(0, t - 200) + 900];
   },
-  petals: function (c, t) {
-    times(14, function (i) { put(c, t + i * 45, 900, [0.34, 0.12, 0.34], i, function (k) { const a = i * 0.9 + k * 7; return off(c.K(), cos(a) * (1.3 - k * 0.7), 0.1 + k * 2.8, sin(a) * (1.3 - k * 0.7)); }, i % 5 === 0); });
+  backdrop: function (c, t, a) {      // 相棒の後ろに大きく浮かぶ
+    prop(c, Math.max(0, t - 320), 1500, a, 3.4 * Math.min(1.3, c.size), { front: 0, view: true, path: function (k) { return { p: off(c.U(), c.v[0] * 1.6, 2.1 - 1.6 * (1 - easeOut(Math.min(1, k * 4))), c.v[1] * 1.6), x: form(k, 0.12, 0.88) }; } });
     return [t + 300];
   },
-  dome: function (c, t) {
-    [[1.7, 0.3, 9], [1.4, 1.35, 7], [0.7, 2.25, 4]].forEach(function (q, j) {
-      ringAt(c, t + j * 140, 1250 - j * 140, q[2], [0.5, 0.5, 0.5], c.K, function (k) { return q[0] + (k > 0.85 ? (k - 0.85) * 4 : 0); }, function (k) { return q[1] - 1.2 * (1 - Math.min(1, k * 5)); }, 0.15 * (j % 2 ? -1 : 1));
-    });
-    return [t + 200];
-  },
-  plates: function (c, t) {
-    times(4, function (i) {
-      const x = [1, -1, 0, 0][i], z = [0, 0, 1, -1][i], wide = c.mv.shield ? 1.5 : 1.1;
-      const at = function (k) { const r = 1.5 + Math.max(0, sin(k * 14)) * 0.18; return off(c.K(), x * r, -0.9 + 1.9 * easeOut(Math.min(1, k * 4)) - Math.max(0, k - 0.85) * 12, z * r); };
-      put(c, t + i * 70, 1300, x ? [0.12, 1.3, wide] : [wide, 1.3, 0.12], c.el.blocks.length > 2 ? i : 0, at);
-      put(c, t + i * 70, 1300, 0.32, 1, function (k) { return off(at(k), x * 0.12, 0.1, z * 0.12); });
-      if (c.mv.shield > 20) put(c, t + 200 + i * 70, 1100, [0.3, 1.8, 0.3], 1, function (k) { return off(c.K(), (x - z) * 1.5, -0.6 + 1.5 * easeOut(Math.min(1, k * 4)), (x + z) * 1.5); });
-    });
-    return [t + 200];
-  },
-  shower: function (c, t) {
-    const n = c.mv.hot ? 16 : 9;
-    times(n, function (i) {
-      const p = spot(i, n, 1.7);
-      put(c, t + i * 65, 460, [0.18, 0.36, 0.18], i, function (k) { return off(i % 2 ? c.O() : c.U(), p[0], 3.4 * (1 - easeIn(k)) + 0.2, p[1]); });
-    });
-    return [t + 300];
-  },
-  link: function (c, t) {
-    times(9, function (i) {
-      const back = i % 3 === 2;
-      put(c, t + i * 75, 640, back ? 0.36 : 0.26, back ? 1 : 0, function (k) { const q = back ? 1 - k : k, a = i * 1.3; return c.w(mix(c.A(), off(c.O(), 0, 1, 0), q), 0, cos(a) * arc(k, 0.8), 0.2 + arc(k, 1.3)); }, i % 4 === 0);
-    });
-    return [t + 450];
-  },
-  light: function (c, t) {
-    times(4, function (i) { const a = i * TAU / 4 + 0.78; put(c, t + i * 50, 1050, [0.2, 3.4, 0.2], 1, function (k) { return off(c.K(), cos(a + k * 2) * 1.05, 1.7 - 2.6 * (1 - Math.min(1, k * 5)), sin(a + k * 2) * 1.05); }); });
-    times(8, function (i) { put(c, t + 150 + i * 80, 620, 0.3 - (i % 3) * 0.05, 0, function (k) { const p = spot(i, 8, 0.9); return off(c.K(), p[0], 0.1 + k * 3.2, p[1]); }, i % 4 === 0); });
-    return [t + 300];
-  },
-  totem: function (c, t) {
-    const at = function () { return c.w(c.U(), 0.4, 1.4, 0); };
-    times(3, function (i) { put(c, t + i * 120, 1700 - i * 120, [0.62 - i * 0.08, 0.6, 0.62 - i * 0.08], i, function (k) { return off(at(), 0, 0.3 + i * 0.6 + 3 * (1 - easeIn(Math.min(1, k * 7))), 0); }); });
-    times(2, function (j) { ringAt(c, t + 480 + j * 480, 520, 7, 0.24, at, function (k) { return 0.4 + 2 * easeOut(k); }, function (k) { return 1.4 - j * 0.5 + k * 0.2; }); });
-    return [t + 480];
-  },
-  flag: function (c, t) {
-    const at = function () { return c.w(c.U(), 0, 1.2, 0); };
-    put(c, t, 1500, [0.14, 3, 0.14], 0, function (k) { return off(at(), 0, 1.5 - 2.5 * (1 - easeOut(Math.min(1, k * 5))), 0); });
-    times(8, function (i) {
-      const x = i % 4, y = Math.floor(i / 4);
-      put(c, t + 180, 1320, 0.44, 1 + (x + y) % 2, function (k) { return c.w(at(), -0.35 - x * 0.42, sin(k * 16 - x) * 0.18, 2.7 - y * 0.42 - 2 * (1 - easeOut(Math.min(1, k * 5)))); });
-    });
-    return [t + 320];
-  },
-  fireworks: function (c, t) {
-    times(3, function (j) {
-      const x = (j - 1) * 1.1, h = 2.8 + (j % 2) * 0.7;
-      put(c, t + j * 170, 380, 0.24, 1, function (k) { return c.w(c.U(), 0, x, 0.8 + (h - 0.8) * easeOut(k)); }, true);
-      times(7, function (i) { const a = i * TAU / 7; put(c, t + j * 170 + 370, 480, 0.24, i, function (k) { return c.w(c.U(), sin(a * 2) * k * 0.5, x + cos(a) * 1.2 * easeOut(k), h + sin(a) * 1.2 * easeOut(k) - k * k * 0.7); }); });
-    });
-    return [t + 380];
-  },
-  flowers: function (c, t) {
-    times(7, function (i) {
-      const a = i * TAU / 7, y = function (k) { return easeOut(Math.min(1, k * 4)) - Math.max(0, k - 0.8) * 5; };
-      put(c, t + i * 80, 1000, [0.12, 0.6, 0.12], "Lime Neon", function (k) { return off(c.K(), cos(a) * 1.4, -0.3 + 0.6 * y(k), sin(a) * 1.4); });
-      put(c, t + i * 80, 1000, 0.36, i, function (k) { return off(c.K(), cos(a) * 1.4, -0.1 + 0.85 * y(k), sin(a) * 1.4); });
-    });
-    return [t + 350];
-  },
-  orbit: function (c, t) {
-    times(6, function (i) {
-      put(c, t + i * 30, 1200, i % 2 ? 0.2 : 0.32, i, function (k) { const a = i * TAU / 6 + k * TAU * 2, up = Math.max(0, k - 0.75) * 8; return off(c.K(), cos(a) * (0.95 - up * 0.3), 1.7 + sin(a * 2) * 0.25 + up, sin(a) * (0.95 - up * 0.3)); }, i === 0);
-    });
-    return [t + 300];
-  },
-  gift: function (c, t) {
-    const at = function () { return c.w(c.U(), 0.9, 0.9, 0); };
-    put(c, t, 1300, 0.8, 0, function (k) { return off(at(), 0, 0.4 + 4 * (1 - easeIn(Math.min(1, k * 3.4))), 0); });
-    put(c, t, 1300, [0.9, 0.2, 0.9], 1, function (k) { const q = Math.max(0, k - 0.4); return off(at(), q * 2.2, 0.9 + 4 * (1 - easeIn(Math.min(1, k * 3.4))) + arc(q * 1.6, 2.2), 0); });
-    times(9, function (i) { const a = i * TAU / 9; put(c, t + 520 + i * 30, 640, 0.24, i, function (k) { return off(at(), cos(a) * k * 1.4, 0.8 + arc(k, 2.1), sin(a) * k * 1.4); }); });
-    return [t + 560];
-  },
-  sign: function (c, t) {
-    const rows = ICONS[c.mv.i], w = rows[0].length;
-    rows.forEach(function (row, y) {
-      for (let x = 0; x < w; x++) {
-        if (row[x] === ".") continue;
-        const r = (x - (w - 1) / 2) * 0.27, h = 2.1 + (rows.length - 1 - y) * 0.27;
-        put(c, t + (rows.length - y) * 40, 1250 - (rows.length - y) * 40, 0.25, row[x] === "o" ? 1 : 0, function (k) { return c.w(c.U(), 0, r * (1 + arc(Math.min(1, k * 4), 0.35)), h * Math.min(1, 0.4 + k * 5) + sin(k * 9) * 0.08 + Math.max(0, k - 0.85) * 6); });
-      }
-    });
+  wear: function (c, t, a) {      // 背中の翼などを身につける
+    times(2, function (i) { prop(c, t + 40, 1500, a, 1.9 * c.size, { front: 0, view: true, ax: 0, ay: 0.35, flip: !!i, deep: 1.4, path: function (k) { return { p: off(atV(c, c.K(), i ? -0.25 : 0.25, 1.15), c.v[0] * 0.35, 0, c.v[1] * 0.35), r: (i ? -1 : 1) * (0.15 + sin(k * 15) * 0.28), y: (i ? -1 : 1) * (0.2 + sin(k * 15) * 0.2), x: form(k, 0.12, 0.88) }; } }); });
     return [t + 260];
   },
-
-  // --- 妨害技 ---
-  cage: function (c, t) {
-    const wide = c.r ? 1.6 : 1.05;
-    times(10, function (i) {
-      const a = i * TAU / 10;
-      put(c, t + i * 30, 1500 - i * 30, [0.16, 2.6, 0.16], 0, function (k) { return off(c.T(), cos(a) * wide, 1.3 + 4 * (1 - easeIn(Math.min(1, k * 6))), sin(a) * wide); });
-    });
-    ringAt(c, t + 360, 1100, 6, 0.34, c.T, function () { return wide; }, function () { return 2.6; }, 0.3);
-    return [t + 320];
-  },
-  vines: function (c, t) {
-    times(16, function (i) {
-      const side = i % 2, m = Math.floor(i / 2);
-      put(c, t + m * 60, 1500 - m * 60, 0.3, i % 3 ? 0 : 1, function (k) { const a = m * 0.95 + side * Math.PI + sin(k * 5) * 0.15, r = 1.15 - m * 0.07; return off(c.T(), cos(a) * r, -0.2 + (0.35 + m * 0.28) * Math.min(1, k * 6), sin(a) * r); });
-    });
+  cover: function (c, t, a) {      // 体をすっぽりおおう
+    prop(c, t, 1500, a, 2.6 * c.size, { view: true, ay: 0, deep: 5, path: function (k) { return { p: off(c.K(), 0, 0.05 + 3 * (1 - easeIn(Math.min(1, k * 5))), 0), x: form(k, 0, 0.88) }; } });
+    hoop(c, t + 300, 500, 9, 1.7, 0.16, ALL, c.K, function (k) { return 1.4 + k * 0.7; }, function () { return 0.12; });
     return [t + 300];
   },
-  net: function (c, t) {
-    times(13, function (i) {
-      const x = i < 9 ? i % 3 - 1 : [1.6, -1.6, 0, 0][i - 9], z = i < 9 ? Math.floor(i / 3) - 1 : [0, 0, 1.6, -1.6][i - 9], q = c.r ? 1 : 0.7, edge = Math.max(Math.abs(x), Math.abs(z));
-      put(c, t, 1150, [0.55 * q + 0.12, 0.1, 0.55 * q + 0.12], i, function (k) {
-        const f = easeIn(Math.min(1, k * 3));
-        return off(mix(c.A(), c.T(), Math.min(1, k * 3)), x * 0.7 * q * (0.3 + f * 0.7), 3 * (1 - f) + 2.05 * f - edge * f * 0.95, z * 0.7 * q * (0.3 + f * 0.7));
-      });
-    });
+  pop: function (c, t, a) {      // 頭の上に、ぽんと現れる
+    const crown = /crown/.test(a), veil = /shroud/.test(c.mv.shape), y = crown ? 1.95 : veil ? 1.8 : 2.75;
+    prop(c, veil ? t + 500 : t, veil ? 1250 : 1450, a, 1.9 * c.size, { front: veil ? 2.3 : 0.75, view: true, deep: 3, path: function (k) { return { p: off(host(c), 0, y + (crown ? 1.4 * (1 - easeOut(Math.min(1, k * 4))) : 0.5 * arc(k * 4, 1)) + sin(k * 10) * 0.07, 0), r: /sun|flake|sparkle/.test(a) ? k * 3 : sin(k * 12) * 0.08, x: form(k, 0.14, 0.87) }; } });
+    return [t + 280];
+  },
+  latch: function (c, t, a) {      // 投げつけて、相手にくっつく
+    prop(c, t, 1500, a, 1.8 * c.size, { view: true, deep: 3, path: function (k) { const q = Math.min(1, k * 4); return { p: off(mix(c.A(), c.B(), q), 0, arc(q, 1) + 0.1, 0), r: (1 - q) * 9 + (k > 0.25 ? sin(k * 50) * 0.1 : 0), x: form(k, 0.05, 0.9) }; } });
+    flare(c, t + 375, 170, c.B, 1.1, ["White Neon", 1, "White Neon"]);
     return [t + 380];
   },
-  cloud: function (c, t) {
-    times(9, function (i) {
-      const p = spot(i, 9, 0.95);
-      put(c, t + i * 40, 1500, 0.56 - (i % 3) * 0.1, i % 4 === 3 ? 1 : 0, function (k) { return off(mix(c.A(), off(c.T(), 0, 1.7, 0), Math.min(1, k * 4)), p[0] * Math.min(1, k * 4) + sin(k * 8 + i) * 0.12, cos(k * 7 + i) * 0.14, p[1] * Math.min(1, k * 4)); }, i % 4 === 0);
-    });
-    return [t + 380];
+  haunt: function (c, t, a) {      // ふわふわ近づいて、まとわりつく
+    prop(c, t, 1500, a, 2.1 * c.size, { view: true, deep: 3, path: function (k) { const q = easeOut(Math.min(1, k * 2.2)), w = Math.max(0, k - 0.45) * 11; return { p: off(atV(c, mix(off(c.U(), 0, 2.4, 0), c.B(), q), sin(w) * 1.3, 0.35 + sin(k * 12) * 0.25), 0, 0, 0), r: sin(k * 8) * 0.18, x: form(k, 0.12, 0.88) }; } });
+    return [t + 640];
   },
-  dizzy: function (c, t) {
-    times(7, function (i) { put(c, t + i * 25, 1500, i % 2 ? 0.18 : 0.28, i, function (k) { const a = i * TAU / 7 + k * TAU * 3; return off(c.T(), cos(a) * 0.85, 2.05 + sin(a + k * 6) * 0.22, sin(a) * 0.85); }); });
-    times(4, function (i) { put(c, t, 380, 0.24, i, function (k) { return off(mix(c.A(), off(c.T(), 0, 2, 0), clamp(k * 1.3 - i * 0.08, 0, 1)), 0, arc(k, 1), 0); }); });
-    return [t + 340];
-  },
-  chains: function (c, t) {
-    times(4, function (d) {
-      const a = d * TAU / 4 + 0.78;
-      times(4, function (i) { put(c, t + i * 50, 1250 - i * 50, i % 2 ? 0.2 : 0.3, i, function (k) { const m = 2.4 - i * 0.6; return off(c.T(), cos(a) * m, 0.15 + i * 0.28 + 0.6 * (1 - Math.min(1, k * 6)) + sin(k * 60) * 0.03, sin(a) * m); }); });
-    });
-    return [t + 230];
-  },
-  pool: function (c, t) {
-    const n = 14;
-    times(n, function (i) {
-      const p = spot(i, n, c.r || 1.6);
-      put(c, t + i * 35, 1500 - i * 20, [0.85, 0.1, 0.85], i % 3 ? 0 : 1, function (k) { const q = c.mv.pull ? 1 - k * 0.7 : 1, a = c.mv.pull ? k * 4 : 0; return off(c.g, (p[0] * cos(a) - p[1] * sin(a)) * q, 0.08 + Math.max(0, sin(k * 12 - i)) * 0.22, (p[0] * sin(a) + p[1] * cos(a)) * q); });
-    });
-    return [t + 300, t + 800].slice(0, c.mv.pull ? 2 : 1);
-  },
-  eye: function (c, t) {
-    times(9, function (i) {
-      const r = (i - 4) * 0.27, h = Math.max(0, 1 - Math.pow((i - 4) / 4.6, 2)) * 0.5;
-      put(c, t, 1250, [0.26, 0.24 + h, 0.26], "White Concrete", function (k) { return c.w(c.U(), 0.3, r, 2.5 + (1 - Math.min(1, k * 5)) * 0.5); });
-    });
-    put(c, t + 60, 1190, 0.44, 0, function (k) { return c.w(c.U(), 0.5, sin(k * 5) * 0.4, 2.5); });
-    times(6, function (i) { put(c, t + 200 + i * 70, 420, 0.2, 1, function (k) { return mix(c.w(c.U(), 0.6, 0, 2.5), c.B(), k); }, i % 3 === 0); });
-    return [t + 520];
-  },
-  sink: function (c, t) {
-    times(3, function (j) {
-      times(5, function (i) { const r = (i - 2) * 0.3; put(c, t + j * 200, 620, 0.26, j, function (k) { return c.w(c.T(), -0.4, r, 2.9 + Math.abs(r) - k * 2.3); }); });
-    });
-    ringAt(c, t - 100, 460, 8, 0.26, c.A, function (k) { return 0.3 + k * 2.2; }, function () { return 0.3; });
-    return [t + 300];
-  },
-  web: function (c, t) {
-    times(2, function (j) { ringAt(c, t + j * 240, 640, 9, 0.24, c.B, function (k) { return 2.6 - 2 * easeIn(k); }, function (k) { return (j ? -0.4 : 0.4) * (1 - k); }, j ? -0.4 : 0.4); });
-    put(c, t, 380, 0.4, 1, function (k) { return mix(c.A(), c.B(), k); }, true);
+  steal: function (c, t, a) {      // 相手の所へ走り、盗んで戻る
+    prop(c, t - 60, 1250, a, 1.9, { flip: false, path: function (k) { const q = k < 0.4 ? easeOut(k / 0.4) : k < 0.55 ? 1 : 1 - easeIn((k - 0.55) / 0.45); return { p: off(atF(c, mix(c.U(), c.T(), q), k < 0.55 ? -0.5 : 0, 1 + Math.abs(sin(k * 22)) * 0.25), 0, 0, 0), r: sin(k * 22) * 0.1, x: form(k, 0.08, 0.92) }; } });
     return [t + 480];
   },
-  hands: function (c, t) {
-    const r = c.r ? 1.6 : 1.1, m = c.r ? 5 : 4;
-    times(m, function (h) {
-      const a = h * TAU / m;
-      times(4, function (i) { put(c, t + h * 45 + i * 40, 1300, i === 3 ? 0.44 : 0.3, i === 3 ? 1 : 0, function (k) { const up = easeOut(Math.min(1, k * 4)) - Math.max(0, k - 0.85) * 6, q = r - (i === 3 ? 0.55 * Math.min(1, k * 3) : i * 0.08); return off(c.T(), cos(a) * q, -0.5 + (0.7 + i * 0.45) * up, sin(a) * q); }); });
-    });
-    return [t + 350];
+  pair: function (c, t, a) {      // 両わきで同じ物がおどる
+    times(2, function (i) { const s = i ? -1 : 1; prop(c, t, 1350, a, 1.35 * c.size, { view: true, flip: !!i !== /feather/.test(a), deep: 3, path: function (k) { return { p: atV(c, host(c), s * (1.25 - (/glove|feather/.test(a) ? Math.max(0, sin(k * 22)) * 0.55 : 0)), 1.3 + Math.abs(sin(k * 14 + i * 1.5)) * 0.55), r: s * sin(k * 20) * 0.4, x: form(k, 0.1, 0.88) }; } }); });
+    return [t + 300];
   },
-  magnet: function (c, t) {
-    times(11, function (i) { put(c, t + i * 60, 620, 0.22 + (i % 3) * 0.07, i, function (k) { const a = i * 1.7 + k * 9; return c.w(mix(c.B(), c.A(), easeIn(k)), 0, cos(a) * 0.6 * (1 - k), sin(a) * 0.6 * (1 - k)); }, i % 4 === 0); });
-    times(2, function (i) { put(c, t - 60, 1150, [0.3, 0.75, 0.3], 1, function (k) { return c.w(c.U(), 0.8, i ? 0.5 : -0.5, 1.1 + sin(k * 40) * 0.05); }); });
-    return [t + 330];
+  parade: function (c, t, a) {      // 輪になって、ぴょんぴょん進む
+    const n = 4;
+    times(n, function (i) { prop(c, t + i * 50, 1350, a, 0.95 * c.size, { front: 0, ay: 0, deep: 4, path: function (k) { const q = i * TAU / n + k * TAU * 0.9; return { p: off(c.K(), cos(q) * 1.6, 0.05 + Math.abs(sin(k * 15 + i)) * 0.6, sin(q) * 1.6), y: -q - Math.PI / 2 + c.aF, x: form(k, 0.08, 0.9) }; } }); });
+    return [t + 300];
   },
-  wall: function (c, t) {
-    times(10, function (i) {
-      const r = (i % 5 - 2) * 0.72, h = Math.floor(i / 5);
-      put(c, t + (i % 5) * 40 + h * 90, 1300, 0.7, i, function (k) { return c.w(c.g, -1.5, r, 0.35 + h * 0.7 - 1.6 * (1 - easeOut(Math.min(1, k * 6))) - Math.max(0, k - 0.88) * 12); });
-    });
+  feed: function (c, t, a) {      // 食べ物が口元へ来て、かじられて消える
+    prop(c, t - 100, 1150, a, 1.7 * c.size, { view: true, deep: 3, path: function (k) { return { p: atV(c, c.U(), 0.5, 2.3 - Math.min(1, k * 2) * 0.9 + Math.abs(sin(k * 25)) * 0.08), r: k * 1.2, x: k < 0.1 ? 1 - k * 10 : k > 0.55 ? (k - 0.55) * 1.6 : 0 }; } });
+    times(8, function (i) { put(c, t + 420 + i * 55, 380, 0.15, i % 2 ? "Pink Concrete" : "Smooth Sandstone", function (k) { const q = i * 2.4; return off(atV(c, c.U(), 0.5, 1.4), cos(q) * k * 0.9, arc(k, 0.5) - k * 0.8, sin(q) * k * 0.9); }); });
+    return [t + 480];
+  },
+  drink: function (c, t, a) {      // かたむけて、中身を注ぐ
+    const top = function () { return atV(c, c.K(), 0.85, 2.7); }, can = /fuel/.test(a);
+    prop(c, t - 80, 1350, a, 1.5 * c.size, { view: true, deep: 4, path: function (k) { return { p: top(), r: 1.9 * easeOut(clamp(k * 3, 0, 1)) * (k > 0.8 ? 1 - (k - 0.8) * 3 : 1), x: form(k, 0.1, 0.9) }; } });
+    times(11, function (i) { put(c, t + 240 + i * 60, 360, [0.24, 0.42, 0.24], can ? (i % 2 ? "Orange Neon" : "Magma") : i % 2 ? "Light Blue Concrete" : 0, function (k) { return off(atV(c, c.K(), 0.1 + sin(i * 2) * 0.15, 2.4 - easeIn(k) * 2), 0, 0, 0); }); });
+    hoop(c, t + 620, 480, 8, 1.2, 0.12, can ? "Orange Neon" : 1, c.K, function (k) { return 0.3 + k * 1.2; }, function () { return 0.1; });
+    return [t + 420];
+  },
+  pour: function (c, t, a) {      // 雲やじょうろから、雨が降りそそぐ
+    const heal = c.mv.type === "support", spots = heal && !c.demo ? [c.O, c.U] : [heal ? c.U : function () { return c.g; }], n = c.mv.hot ? 18 : 14;
+    spots.forEach(function (at) { prop(c, t - 120, 1450, a, 2.6 * c.size, { view: true, deep: 5, path: function (k) { return { p: off(at(), sin(k * 7) * 0.12, 3.5 - 0.6 * (1 - Math.min(1, k * 6)), 0), x: form(k, 0.12, 0.9) }; } }); });
+    times(n, function (i) { const p = spot(i, n, 1.1); put(c, t + 80 + i * 60, 380, [0.12, 0.5, 0.12], heal ? (i % 2 ? "Light Blue Neon" : "Light Blue Concrete") : i, function (k) { return off(spots[i % spots.length](), p[0], 3.1 * (1 - easeIn(k)) + 0.2, p[1]); }); });
+    return [t + 420, t + 700, t + 950].slice(0, heal ? 1 : 3);
+  },
+  frames: function (c, t, a) {      // 2つの絵を交互に出して、動いて見せる
+    times(6, function (i) { prop(c, t - 60 + i * 210, 210, a + (i % 2 + 1), 2 * c.size, { view: true, ay: 0, path: function (k) { return { p: atV(c, c.U(), 1.7, 0.05 + arc(k, 0.12)) }; } }); });
+    return [t + 300];
+  },
+  rattle: function (c, t, a) {      // 頭の上でゆれて鳴る
+    const at = function () { return off(host(c), 0, 2.75, 0); };
+    prop(c, t, 1450, a, 1.9 * c.size, { view: true, ay: 0.85, deep: 4, path: function (k) { return { p: off(at(), 0, 0.7, 0), r: sin(k * 42) * 0.38 * (1 - k * 0.4), x: form(k, 0.1, 0.88) }; } });
+    times(2, function (j) { times(2, function (s) { arcCut(c, t + 160 + j * 380, 420, function (k) { return atV(c, at(), (s ? -1 : 1) * (0.7 + k * 0.9), 0); }, 0.8 + j * 0.1, s ? Math.PI - 0.7 : -0.7, s ? Math.PI + 0.7 : 0.7, 3, 0.16, [1, "White Neon"], 0); }); });
+    return [t + 320];
+  },
+  beat: function (c, t, a) {      // どくん、どくんと大きくなる
+    times(6, function (i) { prop(c, t - 40 + i * 190, 190, a, (i % 2 ? 2 : 1.55) * c.size, { view: true, deep: 3, path: function () { return { p: off(host(c), 0, 2.7, 0) }; } }); });
+    times(3, function (i) { hoop(c, t + 150 + i * 380, 380, 8, 1.6, 0.14, i, function () { return c.K(); }, function (k) { return 0.5 + k * 1.3; }, function (k) { return 0.2 + k * 0.8; }); });
     return [t + 200];
   },
-  clock: function (c, t) {
-    const at = function () { return c.mv.type === "hinder" ? off(c.T(), 0, 1.9, 0) : off(c.U(), 0, 2.4, 0); }, R = c.r ? 1.7 : 1.25, dir = c.mv.type === "hinder" ? 1 : -1;
-    times(12, function (i) { const a = i * TAU / 12; put(c, t + i * 25, 1450 - i * 25, i % 3 ? 0.18 : 0.32, i % 3 ? 1 : 0, function () { return c.w(at(), 0, cos(a) * R, sin(a) * R); }); });
-    times(6, function (i) { const fast = i < 4; put(c, t + 100, 1350, 0.18, fast ? 1 : 0, function (k) { const a = 1.57 - dir * k * (fast ? 14 : 3), m = fast ? 0.25 + i * 0.26 : 0.25 + (i - 4) * 0.26; return c.w(at(), 0, cos(a) * m, sin(a) * m); }); });
+  stand: function (c, t, a) {      // すぐ横の地面に立つ
+    const L = (/castle/.test(a) ? 5.2 : /tree/.test(a) ? 4.4 : 2.2) * c.size, side = /castle|tree/.test(a) ? 0 : 1.5;
+    prop(c, t - 60, 1600, a, L, { front: 0, view: true, ay: 0, deep: 3, path: function (k) { const q = k < 0.2 ? easeOut(k / 0.2) * 1.08 : 1.08 - Math.min(0.08, k - 0.2); return { p: off(atV(c, c.K(), side, -L * (1 - q)), side ? 0 : c.v[0] * 1.3, 0.05, side ? 0 : c.v[1] * 1.3), x: form(k, 0, 0.9) }; } });
+    dustRing(c, t, function () { return atV(c, c.K(), side, 0); }, 1.4);
+    return [t + 280];
+  },
+  float3: function (c, t, a) {      // 1つずつ大きくなりながら、ふわふわ昇る
+    times(3, function (i) { prop(c, t + i * 260, 900, a, 0.7 + i * 0.35, { view: true, path: function (k) { return { p: atV(c, host(c), 0.3 + i * 0.35 + sin(k * 7) * 0.12, 2 + i * 0.25 + k * 1.1), r: sin(k * 6) * 0.2, x: form(k, 0.12, 0.85) }; } }); });
+    return [t + 300];
+  },
+  dizzy: function (c, t, a) {      // 頭のまわりを星が回る
+    times(3, function (i) { prop(c, t + 100 + i * 25, 1500, a, 0.75, { front: 0, view: true, path: function (k) { const q = i * TAU / 3 + k * TAU * 2.6; return { p: off(c.T(), cos(q) * 1, 2.25 + sin(q * 2) * 0.12, sin(q) * 1), r: k * 9, x: form(k, 0.08, 0.92) }; } }); });
+    hoop(c, t + 100, 1500, 7, 1, 0.07, "White Neon", c.T, function () { return 1; }, function () { return 2.25; }, 1.2);
+    return [t + 340];
+  },
+  spinover: function (c, t, a) {      // 頭の上で目が回るうずまき
+    prop(c, t, 1500, a, 2.2 * c.size, { view: true, path: function (k) { const q = Math.min(1, k * 4); return { p: off(mix(c.A(), off(c.T(), 0, 1.6, 0), q), 0, arc(q, 0.8), 0), r: -k * 16, x: form(k, 0.08, 0.9) }; } });
+    return [t + 380];
+  },
+  spiralshot: function (c, t, a) {      // うずまきが回りながら、ゆらゆら飛ぶ
+    const n = c.n || 1, hits = [];
+    times(n, function (j) { prop(c, t + j * 260, 720, a, 1.7 * c.size, { view: true, path: function (k) { return { p: off(c.w(mix(c.A(), c.B(), k), 0, sin(k * 10 + j * 3) * 0.6, 0), 0, 0.2 + cos(k * 10) * 0.25, 0), r: -k * 13, x: form(k, 0.12, 0.92) }; } }); hits.push(t + j * 260 + 680); });
+    return hits;
+  },
+
+  // --- 味方をつつむ ---
+  halo: function (c, t) {      // 光の輪が足元から頭へ昇る
+    times(3, function (j) { hoop(c, t + j * 200, 800, 8, 1.3, 0.16, j % 2 ? "White Neon" : 1, c.K, function (k) { return 1.35 - k * 0.35; }, function (k) { return 0.1 + k * 2.6; }, j % 2 ? -0.5 : 0.5); });
+    return [t + 250];
+  },
+  light: function (c, t) {      // 光の柱
+    times(4, function (i) { const a = i * TAU / 4 + 0.78; put(c, t + i * 40, 1200, [0.24, 4.4, 0.24], i % 2 ? 1 : "White Neon", function (k) { return off(c.K(), cos(a + k * 2.4) * 1.15, 2.2 - 3.2 * (1 - Math.min(1, k * 5)) + Math.max(0, k - 0.88) * 20, sin(a + k * 2.4) * 1.15); }); });
+    times(9, function (i) { put(c, t + 150 + i * 75, 660, 0.28 - (i % 3) * 0.05, 0, function (k) { const p = spot(i, 9, 0.9); return spin3(off(c.K(), p[0], 0.1 + k * 3.4, p[1]), k * 6, 0); }); });
+    return [t + 300];
+  },
+  circle: function (c, t) {      // 足元の魔法陣 (輪と、三角2つの星)
+    const R = 1.75, at = function () { return off(c.K(), 0, 0.09, 0); };
+    hoop(c, t - 60, 1400, 10, R, 0.12, 1, at, function (k) { return R * Math.min(1, k * 6); }, function () { return 0; }, 0.4);
+    times(6, function (i) { put(c, t + 60, 1280, [R * 1.72, 0.08, 0.1], i % 2 ? "White Neon" : 1, function (k) { const a = i * TAU / 6 + k * 2.5, m = R * 0.5; return spin3(off(at(), cos(a) * m, 0.02 * (i % 2), sin(a) * m), -a - Math.PI / 2, 0); }); });
+    times(8, function (i) { put(c, t + 200 + i * 80, 640, 0.18, i, function (k) { const a = i * TAU / 8; return off(c.K(), cos(a) * R * 0.9, 0.2 + k * 2.2, sin(a) * R * 0.9); }); });
+    return [t + 300];
+  },
+  ripple: function (c, t) {      // しずくが1つ落ちて、波紋が静かに広がる
+    put(c, t - 100, 420, [0.36, 0.55, 0.36], "Light Blue Neon", function (k) { return off(c.K(), 0, 4 - easeIn(k) * 3.9, 0); });
+    times(3, function (j) { hoop(c, t + 310 + j * 260, 760, 10, 2, 0.08, j % 2 ? "White Neon" : 1, c.K, function (k) { return 0.25 + 2.3 * easeOut(k); }, function () { return 0.08; }); });
+    return [t + 340];
+  },
+  streaks: function (c, t) {      // 後ろから風の線が吹き抜ける
+    times(13, function (i) { const x = cos(i * 2.4) * 1.5, y = 0.2 + (i * 0.37) % 2.1; const p = function (k, m) { return off(atV(c, c.K(), -3.4 + k * 5 + m, y), c.v[0] * x, 0, c.v[1] * x); }; rod(c, t + i * 65, 330, function (k) { return p(k, 0); }, function (k) { return p(k, 2.2); }, 0.11, i % 3 ? "White Neon" : 1); });
+    return [t + 300];
+  },
+  petals: function (c, t) {
+    times(14, function (i) { put(c, t + i * 45, 950, [0.45, 0.1, 0.3], i % 3 ? i : "Pink Neon", function (k) { const a = i * 0.9 + k * 7; return spin3(off(c.K(), cos(a) * (1.6 - k * 0.7), 0.1 + k * 3, sin(a) * (1.6 - k * 0.7)), a * 2, sin(k * 9 + i) * 0.7); }); });
+    return [t + 300];
+  },
+  dome: function (c, t) {      // すき間のない丸いバリア
+    [[1.75, 0.55, 9, 0], [1.55, 1.5, 8, 0.35], [0.85, 2.3, 5, 0.95]].forEach(function (q, j) {
+      times(q[2], function (i) {
+        put(c, t + j * 120 + i * 12, 1420 - j * 120 - i * 12, [TAU * q[0] / q[2] * 0.94, 0.94, 0.12], (i + j) % 2, function (k) { const a = i * TAU / q[2] + j * 0.3, r = q[0] + (k > 0.88 ? (k - 0.88) * 7 : 0); return spin3(off(c.K(), cos(a) * r, q[1] - 1.4 * (1 - Math.min(1, k * 6)), sin(a) * r), -a - Math.PI / 2, 0); });
+      });
+    });
+    return [t + 240];
+  },
+  plates: function (c, t, a) {      // 盾が前後左右をまわって守る
+    const n = 3;
+    times(n, function (i) { prop(c, t + i * 60, 1450 - i * 60, a, 1.45, { front: 0, deep: 2, path: function (k) { const q = i * TAU / n + k * 3.4; return { p: off(c.K(), cos(q) * 1.55, 1.05, sin(q) * 1.55), y: -q - Math.PI / 2 + c.aF, x: form(k, 0.12, 0.9) }; } }); });
+    return [t + 240];
+  },
+  ramparts: function (c, t) {      // 石の城壁がせり上がる
+    const n = 8, R = 1.8, up = function (k) { return 1.5 * (1 - easeOut(Math.min(1, k * 5))) + Math.max(0, k - 0.9) * 16; };
+    times(n, function (i) {
+      const a = i * TAU / n;
+      put(c, t + i * 30, 1500 - i * 30, [1.46, 1.3, 0.5], "Stone Bricks", function (k) { return spin3(off(c.K(), cos(a) * R, 0.65 - up(k), sin(a) * R), -a - Math.PI / 2, 0); });
+      put(c, t + i * 30, 1500 - i * 30, [0.55, 0.5, 0.55], i % 2 ? 0 : 1, function (k) { return spin3(off(c.K(), cos(a) * R, 1.55 - up(k), sin(a) * R), -a - Math.PI / 2, 0); });
+    });
+    hoop(c, t + 200, 420, 9, 2.4, 0.2, "Dirt", c.K, function (k) { return 1.9 + k * 0.9; }, function (k) { return 0.1 + arc(k, 0.3); });
+    return [t + 240];
+  },
+  curtain: function (c, t) {      // オーロラのカーテン
+    const n = 12;
+    times(n, function (i) { put(c, t + i * 40, 1500 - i * 40, [0.95, 2.7, 0.08], i, function (k) { const a = i * TAU / n + sin(k * 5) * 0.2, r = 1.75 + sin(k * 9 + i * 1.1) * 0.22; return spin3(off(c.K(), cos(a) * r, 1.5 + sin(k * 8 + i) * 0.2 - 2 * (1 - easeOut(Math.min(1, k * 5))) + Math.max(0, k - 0.9) * 14, sin(a) * r), -a - Math.PI / 2, 0); }); });
+    return [t + 260];
+  },
+  fountain: function (c, t) {      // 泉がわき出す
+    hoop(c, t - 60, 1500, 9, 1.4, 0.36, "Light Gray Concrete", c.K, function () { return 1.45; }, function (k) { return 0.18 - 0.4 * (1 - Math.min(1, k * 8)); });
+    put(c, t - 40, 1480, [2.2, 0.1, 2.2], 0, function (k) { return off(c.K(), 0, 0.12, 0); });
+    times(16, function (i) { const a = i * 2.4; put(c, t + i * 55, 620, [0.24, 0.34, 0.24], i % 2 ? 1 : "White Neon", function (k) { return off(c.K(), cos(a) * k * 1.3, arc(k * 0.92 + 0.04, 2.9), sin(a) * k * 1.3); }); });
+    return [t + 300];
+  },
+  link: function (c, t) {      // 相棒と主人を光の帯で結ぶ
+    const a = c.A, b = function () { return off(c.O(), 0, 1, 0); }, at = function (k, q) { return off(mix(a(), b(), q), 0, sin(q * 9 - k * 14) * 0.25 + arc(q, 0.6), 0); };
+    times(8, function (i) { rod(c, t + i * 30, 1150 - i * 30, function (k) { return at(k, i / 8); }, function (k) { return at(k, (i + 1.1) / 8); }, 0.16, i % 2 ? 1 : 0); });
+    times(5, function (i) { put(c, t + 200 + i * 130, 520, 0.2, "White Neon", function (k) { return at(k, k); }); });
+    return [t + 450];
+  },
+  flag: function (c, t) {      // 旗を立てて振る
+    const at = function () { return atV(c, c.U(), 1.1, 0); }, sway = function (k) { return sin(k * 13) * 0.22; }, top = function (k) { return atV(c, at(), -sin(sway(k)) * 3.6, cos(sway(k)) * 3.6); };
+    rod(c, t - 40, 1600, at, function (k) { return top(k); }, 0.16, "Brown Concrete");
+    times(4, function (i) { times(3, function (j) { put(c, t + 60, 1500, [0.54, 0.44, 0.1], j === 1 ? "White Concrete" : i % 2 ? 1 : 0, function (k) { const s = sway(k), y = -0.25 - j * 0.42, x = 0.32 + i * 0.5; return spin3(atV(c, top(k), x, y + sin(k * 20 - i * 1.2) * 0.13 * (i + 1) * 0.6 + s * 0.4), -c.aV, cos(k * 20 - i * 1.2) * 0.25); }); }); });
+    return [t + 320];
+  },
+  fireworks: function (c, t) {      // 花火が上がって開く
+    times(3, function (j) {
+      const x = (j - 1) * 1.7, h = 3.3 + (j % 2) * 0.8, at = t + j * 190, col = [1, "Light Blue Neon", "Yellow Neon"][j], mid = function () { return atV(c, c.U(), x, h); };
+      put(c, at, 330, [0.16, 0.6, 0.16], col, function (k) { return atV(c, c.U(), x, 0.8 + (h - 0.8) * easeOut(k)); }, true);
+      times(8, function (i) { const a = i * TAU / 8; put(c, at + 320, 520, [0.7, 0.13, 0.13], i % 2 ? col : "White Neon", function (k) { const r = 0.3 + 1.3 * easeOut(k); return spin3(atV(c, mid(), cos(a) * r, sin(a) * r - k * k * 0.5), -c.aV, a); }); });
+      c.wait(at + 330, function () { aura(off(mid(), 0, -0.9, 0), ["pinkFirecrackerLarge", "lightBlueFirecrackerLarge", "yellowFirecrackerLarge"][j]); });
+    });
+    return [t + 380];
+  },
+  gift: function (c, t, a) {      // プレゼント箱が開いて、中身が飛び出す
+    const at = function () { return atV(c, c.U(), 1.3, 0); }, fall = function (k) { return 4 * (1 - easeIn(Math.min(1, k * 3.6))); };
+    put(c, t - 60, 1500, [1.2, 0.95, 1.2], "Red Concrete", function (k) { return off(at(), 0, 0.5 + fall(k), 0); });
+    put(c, t - 60, 1500, [1.26, 0.97, 0.26], "Block of Gold", function (k) { return off(at(), 0, 0.5 + fall(k), 0); });
+    put(c, t - 60, 1500, [1.36, 0.28, 1.36], "Red Neon", function (k) { const q = Math.max(0, k - 0.36); return spin3(off(atV(c, at(), Math.min(1, q * 3) * 1.4, 0), 0, 1.1 + fall(k) + (q ? arc(Math.min(1, q * 2.4), 1.8) - Math.min(1, q * 2.4) * 1 : 0), 0), -c.aV, -Math.min(1, q * 2.4) * 2.4); });
+    prop(c, t + 460, 960, a, 1.6, { view: true, deep: 3, path: function (k) { return { p: off(at(), 0, 0.9 + easeOut(Math.min(1, k * 2)) * 1.9, 0), r: k * 4, x: form(k, 0.12, 0.86) }; } });
+    times(8, function (i) { const q = i * TAU / 8; put(c, t + 480 + i * 25, 620, 0.2, ["Light Blue Neon", "Pink Neon", "Lime Neon", "Yellow Neon"][i % 4], function (k) { return off(at(), cos(q) * k * 1.7, 0.9 + arc(k, 2.2), sin(q) * k * 1.7); }); });
+    return [t + 560];
+  },
+  clock: function (c, t) {      // 大きな時計。妨害なら針が止まり、味方なら針が巻き戻る
+    const foe = c.mv.type === "hinder", at = function () { return off(foe ? c.T() : c.U(), 0, foe ? 2.6 : 2.9, 0); }, R = 1.35 * (c.r ? 1.25 : 1);
+    times(12, function (i) { const a = i * TAU / 12; put(c, t - 60 + i * 15, 1560 - i * 15, i % 3 ? [0.22, 0.12, 0.2] : [0.46, 0.2, 0.24], i % 3 ? 1 : "Block of Gold", function () { return spin3(atV(c, at(), cos(a) * R, sin(a) * R), -c.aV, a); }); });
+    times(2, function (i) { const L = R * (i ? 0.55 : 0.85); put(c, t, 1500, [L, i ? 0.18 : 0.12, 0.26], i ? "Black Concrete" : "White Neon", function (k) { const q = foe ? easeOut(Math.min(1, k * 2.4)) : -k * 1.6, a = 1.57 - q * (i ? 2.5 : 15); return spin3(atV(c, at(), cos(a) * L / 2, sin(a) * L / 2), -c.aV, a); }); });
+    put(c, t, 1500, 0.3, "Block of Gold", at);
+    return [t + 520];
+  },
+
+  // --- 相手をじゃまする ---
+  cage: function (c, t) {      // おりが落ちてきて閉じこめる
+    const R = c.r ? 1.7 : 1.25, H = 2.7, fall = function (k) { return 5 * (1 - easeIn(Math.min(1, k * 6))) + (k > 0.166 ? arc((k - 0.166) * 8, 0.18) : 0); };
+    times(8, function (i) { const a = i * TAU / 8; put(c, t, 1600, [0.17, H, 0.17], 0, function (k) { return off(c.T(), cos(a) * R, H / 2 + fall(k), sin(a) * R); }); });
+    times(2, function (j) { hoop(c, t, 1600, 8, R, 0.24, j ? 1 : 0, c.T, function () { return R; }, function (k) { return (j ? H : 0.15) + fall(k); }); });
+    put(c, t, 1600, [R * 1.5, 0.16, R * 1.5], 0, function (k) { return off(c.T(), 0, H + 0.12 + fall(k), 0); });
+    dustRing(c, t + 270, c.T, 2);
+    return [t + 300];
+  },
+  vines: function (c, t) {      // ツタがらせんに巻きつく
+    const m = 7, at = function (s, q, k) { const a = q * 6.4 + s * Math.PI, g = Math.min(1, k * 4); return off(c.T(), cos(a) * (1.15 - q * 0.35), q * 2.3 * g, sin(a) * (1.15 - q * 0.35)); };
+    times(2, function (s) { times(m, function (i) { rod(c, t + i * 50, 1550 - i * 50, function (k) { return at(s, i / m, 1); }, function (k) { return at(s, (i + 1.15) / m, 1); }, 0.27 - i * 0.015, i % 2 ? "Green Concrete" : 1); }); });
+    times(6, function (i) { put(c, t + 200 + i * 60, 1250 - i * 60, [0.5, 0.12, 0.34], "Lime Concrete", function (k) { const p = at(i % 2, 0.15 + i * 0.14, 1); return spin3(off(p, 0, 0.18, 0), i * 1.4, 0.5 + sin(k * 9) * 0.1); }); });
+    return [t + 340];
+  },
+  net: function (c, t) {      // 網が広がって、上からかぶさる
+    const R = c.r ? 1.9 : 1.5, q = function (k) { return easeOut(Math.min(1, k * 3)); }, mid = function (k) { return off(mix(c.A(), c.T(), q(k)), 0, k < 0.3 ? 1.6 + arc(k / 0.3, 1.6) : 2.1 - Math.min(1, (k - 0.3) * 5) * 0.35, 0); };
+    times(2, function (d) { times(4, function (i) { const m = (i - 1.5) * R * 0.62; put(c, t, 1500, d ? [0.12, 0.1, R * 2] : [R * 2, 0.1, 0.12], i % 2 ? 1 : 0, function (k) { return off(mid(k), d ? m * q(k) : 0, 0, d ? 0 : m * q(k)); }); }); });
+    times(8, function (i) { const a = i * TAU / 8 + 0.4; rod(c, t + 440, 1060, function (k) { return off(mid(0.6), cos(a) * R * 0.95, 0, sin(a) * R * 0.95); }, function () { return off(c.T(), cos(a) * R * 1.1, 0.05, sin(a) * R * 1.1); }, 0.1, i % 2); });
+    hoop(c, t + 470, 1030, 8, R, 0.1, ALL, c.T, function () { return R * 1.03; }, function () { return 0.95; });
+    return [t + 440];
+  },
+  cobweb: function (c, t) {      // クモの巣が正面に広がる
+    const n = 8, at = function (k) { return mix(c.A(), off(c.B(), 0, 0.3, 0), easeOut(Math.min(1, k * 4))); }, open = function (k) { return Math.min(1, 0.15 + k * 4); };
+    times(4, function (i) { put(c, t, 1550, [3.6, 0.08, 0.08], "White Neon", function (k) { return spin3(at(k), -c.aV, i * Math.PI / 4); }); });
+    [0.85, 1.6].forEach(function (R, j) { times(n, function (i) { const a = (i + 0.5) * TAU / n; put(c, t + 60 + j * 60, 1490 - j * 60, [R * 0.78, 0.08, 0.08], "White Concrete", function (k) { const r = R * 0.92 * open(k); return spin3(atV(c, at(k), cos(a) * r, sin(a) * r), -c.aV, a + Math.PI / 2); }); }); });
+    return [t + 380];
+  },
+  descend: function (c, t, a) {      // 糸を引いて上から下りてくる
+    prop(c, t + 260, 1250, a, 1.2, { view: true, path: function (k) { return { p: atV(c, c.T(), 0.9, 4.5 - easeOut(Math.min(1, k * 2)) * 2 + sin(k * 9) * 0.1) }; } });
+    rod(c, t + 260, 1250, function () { return atV(c, c.T(), 0.9, 6); }, function () { return atV(c, c.T(), 0.9, 3); }, 0.05, "White Neon");
+    return [t + 500];
+  },
+  cloud: function (c, t) {      // けむりが相手を包みこむ
+    const brown = /さび/.test(c.mv.name);
+    times(12, function (i) {
+      const p = spot(i, 12, 1.25), y = 0.5 + (i * 0.43) % 1.7;
+      put(c, t + i * 35, 1600 - i * 35, 0.95 - (i % 3) * 0.17, brown ? (i % 2 ? "Orange Concrete" : "Brown Concrete") : i % 4 === 3 ? 1 : i % 2 && c.mv.el === "dark" ? "Black Concrete" : 0, function (k) { const q = easeOut(Math.min(1, k * 4)); return spin3(off(mix(c.A(), off(c.T(), 0, y, 0), q), p[0] * q + sin(k * 8 + i) * 0.14, cos(k * 7 + i) * 0.14, p[1] * q), k * 2 + i, 0); });
+    });
+    return [t + 400];
+  },
+  chains: function (c, t) {      // くさりが四方の地面から足をしばる
+    times(4, function (d) { const a = d * TAU / 4 + 0.78; times(5, function (i) { put(c, t + 100 + i * 45, 1450 - i * 45, i % 2 ? [0.46, 0.1, 0.24] : [0.46, 0.24, 0.1], i % 2 ? 1 : 0, function (k) { const m = 2.6 - i * 0.44; return spin3(off(c.T(), cos(a) * m, 0.1 + i * 0.16 + sin(k * 60 + i) * 0.03, sin(a) * m), -a, -0.35); }); }); });
+    return [t + 300];
+  },
+  pool: function (c, t) {      // 足元がぬまになる
+    const n = 13, R = c.r || 1.7;
+    times(n, function (i) { const p = spot(i, n, R); put(c, t + i * 30, 1600 - i * 25, [1.25, 0.1, 1.1], mud(c, i % 3 === 2 ? 1 : 0), function (k) { const e = easeOut(Math.min(1, k * 5)); return spin3(off(c.g, p[0] * e, 0.06 + i * 0.006, p[1] * e), i, 0); }); });
+    times(6, function (i) { const p = spot(i * 2, 12, R); put(c, t + 300 + i * 170, 380, [0.42, 0.42, 0.42], i % 2 ? 1 : 0, function (k) { return off(c.g, p[0], -0.1 + arc(k, 0.5), p[1]); }); });
+    return [t + 300];
+  },
+  rink: function (c, t) {      // 足元が一面の氷になって、すべる
+    put(c, t, 1650, [4.4, 0.08, 4.4], "Ice", function (k) { return spin3(off(c.g, 0, 0.06 - 0.1 * (1 - Math.min(1, k * 8)), 0), 0.4, 0); });
+    times(5, function (i) { put(c, t + 120 + i * 60, 1300 - i * 60, [1.5, 0.05, 0.1], "White Neon", function (k) { const p = spot(i, 5, 1.6), q = (k * 2 + i * 0.3) % 1; return spin3(off(c.g, p[0] + q * 0.6, 0.13, p[1] + q * 0.3), i * 0.9, 0); }); });
+    times(3, function (i) { rod(c, t + 420 + i * 130, 300, function (k) { return atV(c, c.T(), -0.9 + k * 1.6, 0.5 + i * 0.6); }, function (k) { return atV(c, c.T(), -0.1 + k * 1.6, 0.5 + i * 0.6); }, 0.08, 1); });
+    return [t + 280];
+  },
+  hands: function (c, t, a) {      // 地面から手が伸びてつかむ
+    const R = c.r ? 1.5 : 1.2, n = c.r ? 5 : 3;
+    put(c, t - 60, 1700, [R * 2.5, 0.07, R * 2.5], "Black Concrete", function (k) { return spin3(off(c.T(), 0, 0.05, 0), k * 2, 0); });
+    times(n, function (i) { const q = i * TAU / n + 0.5, L = (c.r ? 2.6 : 2.1) * c.size; prop(c, t + i * 60, 1540 - i * 60, a, L, { front: 0, view: true, ay: 0, deep: 2, path: function (k) { const up = easeOut(Math.min(1, k * 4)) - Math.max(0, k - 0.88) * 8, w = cos(q); return { p: off(c.T(), cos(q) * R, 0.04 - L * (1 - up), sin(q) * R), r: (cos(q) * c.hV[0] + sin(q) * c.hV[1]) * 0.45 * Math.min(1, k * 3) + sin(k * 14 + i) * 0.07 }; } }); });
+    return [t + 380];
+  },
+  shroud: function (c, t) {      // 黒い幕が下りて、まわりを閉ざす
+    const n = 11, R = 1.75;
+    times(n, function (i) { const a = i * TAU / n; put(c, t + i * 45, 1750 - i * 45, [TAU * R / n * 0.96, 3.2, 0.1], i % 3 ? "Black Concrete" : 0, function (k) { return spin3(off(c.T(), cos(a) * R, 1.6 + 5 * (1 - easeOut(Math.min(1, k * 4))) - Math.max(0, k - 0.9) * 34, sin(a) * R), -a - Math.PI / 2, 0); }); });
+    return [t + 560];
+  },
+  wall: function (c, t) {      // 道をふさぐレンガの壁
+    const up = function (k) { return 2 * (1 - easeOut(Math.min(1, k * 6))) + Math.max(0, k - 0.9) * 22; }, yaw = -c.aV, base = function () { return c.w(c.g, -1.5, 0, 0); };      // 見ている人から壁に見える向き
+    times(3, function (i) { put(c, t + i * 40, 1500 - i * 40, [1.25, 1.9, 0.55], i % 2 ? "Bricks" : "Stone Bricks", function (k) { return spin3(atV(c, base(), (i - 1) * 1.25, 0.95 - up(k)), yaw, 0); }); });
+    times(4, function (i) { put(c, t + 60, 1440, [0.55, 0.45, 0.6], "Stone Bricks", function (k) { return spin3(atV(c, base(), (i - 1.5) * 1, 2.1 - up(k)), yaw, 0); }); });
+    dustRing(c, t, base, 2);
+    return [t + 200];
+  },
+  sign: function (c, t, a) {      // 壁の前に標識が立つ
+    prop(c, t + 120, 1350, a, 1.9, { view: true, ay: 0, path: function (k) { return { p: off(c.w(c.g, -1.5, 0, 0), 0, 0.25 - 2 * (1 - easeOut(Math.min(1, k * 5))) - Math.max(0, k - 0.9) * 22, 0), r: sin(k * 20) * 0.06 * (1 - k) }; } });
+    return [t + 300];
+  },
+  zip: function (c, t) {      // 口をファスナーで閉じる
+    const n = 8, S = c.size, x = function (i) { return (i - (n - 1) / 2) * 0.27 * S; }, at = function () { return off(c.T(), -c.v[0] * 0.55, 1.35, -c.v[1] * 0.55); };
+    times(2, function (s) {
+      times(n, function (i) { put(c, t, 1450, [0.17 * S, 0.26 * S, 0.18], i % 2 ? "Block of Iron" : "Light Gray Concrete", function (k) { const shut = clamp((k * 3 - 0.35) * n - i, 0, 1); return spin3(atV(c, at(), x(i), (s ? -1 : 1) * (0.13 + 0.5 * (1 - shut)) * S), -c.aV, 0); }); });
+    });
+    put(c, t, 1450, [0.34 * S, 0.62 * S, 0.34], "Block of Gold", function (k) { return spin3(atV(c, at(), x(clamp((k * 3 - 0.35) * n, 0, n - 1)), 0), -c.aV, 0); });
+    times(2, function (i) { put(c, t + 700, 750, [2.5 * S, 0.24, 0.2], "Red Neon", function () { return spin3(off(at(), -c.v[0] * 0.25, 0, -c.v[1] * 0.25), -c.aV, i ? 0.55 : -0.55); }); });
+    return [t + 640];
+  },
+  press: function (c, t) {      // 重力の輪が上から押しつぶす
+    times(4, function (j) { hoop(c, t + j * 210, 560, 8, 1.4, 0.2, j % 2 ? 0 : 1, c.T, function (k) { return 1.5 - k * 0.3; }, function (k) { return 3.4 - easeIn(k) * 3.3; }); });
+    put(c, t, 1350, [3.4, 0.08, 3.4], "Black Concrete", function (k) { return spin3(off(c.g, 0, 0.05, 0), k * 3, 0); });
     return [t + 420];
+  },
+  arrows: function (c, t) {      // 能力の上がり下がり。赤 物攻、紫 特攻、青 防御、緑 速さ
+    const mv = c.mv, foe = mv.type !== "support", cols = [];
+    if (foe ? mv.weak : mv.atk) cols.push("Red Neon");
+    if (!foe && mv.spa) cols.push("Purple Neon");
+    if (foe ? mv.soft : mv.def || mv.shield) cols.push("Blue Neon");
+    if (foe ? mv.slow || mv.stun : mv.spd || mv.jump) cols.push("Lime Neon");
+    cols.forEach(function (col, j) {
+      times(cols.length > 2 ? 1 : 2, function (i) {
+        const x = (j - (cols.length - 1) / 2) * 0.9 + (i ? 0.35 : -0.35) * (cols.length > 1 ? 0.6 : 1.8), at = t + i * 260 + j * 90, y = function (k) { return foe ? 3 - k * 2.2 : 0.4 + k * 2.6; }, s = foe ? -1 : 1, front = function () { return off(host(c), -c.v[0] * 0.9, 0, -c.v[1] * 0.9); };
+        put(c, at, 760, [0.2, 0.62, 0.14], col, function (k) { return spin3(atV(c, front(), x, y(k)), -c.aV, 0); });
+        times(2, function (q) { put(c, at, 760, [0.5, 0.17, 0.14], col, function (k) { return spin3(atV(c, front(), x + (q ? 0.15 : -0.15), y(k) + s * 0.28), -c.aV, (q ? -1 : 1) * s * 0.8); }); });
+      });
+    });
+    return [t];
   },
 };
 
@@ -5235,7 +7263,13 @@ function refreshMods(id) {
 function landHit(c, i, total) {
   const mv = c.mv, id = c.id, attack = mv.type === "phys" || mv.type === "spec", foe = attack || mv.type === "hinder";
   const at = !foe ? off(c.K(), 0, 1, 0) : mv.r ? off(c.C(), 0, 0.6, 0) : c.B();
-  puff(at, c.el, i ? 10 : 22, mv.r ? 0.5 : 0.36, mv.r ? mv.r * 0.5 : 0.35);
+  const rank = RARE_NO[mv.rarity] || 0;
+  puff(at, c.el, (i ? 12 : 26) + rank * 6, (mv.r ? 0.5 : 0.4) + rank * 0.05, mv.r ? mv.r * 0.5 : 0.4);
+  if (attack && !i && rank > 1) {
+    maybe("boom", function () { api.playParticleEffect({ presetId: BOOMS[mv.el] || "defaultFirecrackerLarge", pos1: off(at, -0.4, -0.2, -0.4), pos2: off(at, 0.4, 0.6, 0.4) }); });
+    soundAt(at, rank > 2 ? "cannonFire2" : "lowDrum1", 1, c.demo ? id : null);
+    shake(id, 0.08 * rank, 220 + rank * 60);
+  }
   soundAt(at, c.el.hit, 1 + i * 0.12, c.demo ? id : null);
   if (c.demo) return;
   if (foe) {
@@ -5251,6 +7285,8 @@ function landHit(c, i, total) {
         }
       }
       if (!stillThere(q)) continue;
+      if (attack || !i) stain(q.id, c.el.rgb, !i && (mv.stun || mv.slow) ? Math.min(mv.stun || mv.slow, 1500) : 260);
+      if (attack && q.isPlayer) shake(q.id, 0.2 + 0.1 * rank, 180 + rank * 50);
       if (i === 0) afflict(c, q);
       if (i === total - 1 && (mv.push || mv.lift || mv.pull)) shove(c, q);
     }
@@ -5267,8 +7303,39 @@ function tagUnit(u, moveName) {
     safe("mobTag", function () { api.setTargetedPlayerSettingForEveryone(u.id, "nameTagInfo", Object.assign({}, u.tag, extra), true); });
   };
   const n = u.tagNo = (u.tagNo || 0) + 1;
-  show({ subtitle: [{ str: moveName, style: { color: COL.gold, fontSize: "17px" } }] });
+  show({ subtitle: [{ str: moveName, style: { color: COL.gold, fontSize: "30px" } }] });
   later(1500, function () { if (u.tagNo === n) show(null); });
+}
+
+const BOOMS = {
+  fire: "orangeFirecrackerLarge", water: "blueFirecrackerLarge", ice: "lightBlueFirecrackerLarge", thunder: "yellowFirecrackerLarge", grass: "limeFirecrackerLarge", rock: "grayFirecrackerLarge", earth: "brownFirecrackerLarge", wind: "cyanFirecrackerLarge",
+  light: "whiteFirecrackerLarge", dark: "blackFirecrackerLarge", poison: "purpleFirecrackerLarge", metal: "lightGrayFirecrackerLarge", star: "yellowFirecrackerLarge", sound: "magentaFirecrackerLarge", heart: "pinkFirecrackerLarge", flower: "pinkFirecrackerLarge", cosmic: "purpleFirecrackerLarge",
+};
+// サポート技と妨害技は、何が起きたかを文字で出す
+function effectWord(mv) {
+  const up = Object.keys(UP_NAMES).filter(function (k) { return mv[k]; });
+  if (mv.type === "support") {
+    if (mv.heal || mv.hot) return "回復";
+    if (mv.shield) return "バリア";
+    if (mv.cdr) return "必殺技 短縮";
+    return up.length > 2 ? "能力アップ" : up.length ? up.map(function (k) { return UP_NAMES[k]; }).join("と") + "アップ" : "ジャンプアップ";
+  }
+  return mv.stun ? "動けない" : mv.seal ? "技ふうじ" : mv.blind ? "目かくし" : mv.weak && mv.soft ? "攻防ダウン" : mv.weak ? "攻撃ダウン" : mv.soft ? "防御ダウン" : "足止め";
+}
+
+const DECOR = ["hold", "backdrop", "ride"];      // 当たる時刻に数えない、飾りの動き
+const AFTER = ["quake", "fissure", "thunder", "splat", "sparks", "freeze", "suck", "blaze", "cloud", "claw", "flurry"];      // 2番目以降に書いたとき、当たってから始まる動き
+const FINISH = ["swing", "smash"];      // 2番目以降に書いたとき、最後の1発になる動き
+// 形の文字列 (動き*絵+動き*絵) を順に出す。戻り値は当たる時刻
+function playShape(c, start) {
+  let hits = null;
+  for (const part of c.mv.shape.split("+")) {
+    const q = part.split("*"), last = hits && FINISH.indexOf(q[0]) >= 0;
+    const got = SHAPES[q[0]](c, last ? hits[hits.length - 1] + 260 : hits && AFTER.indexOf(q[0]) >= 0 ? hits[0] : start, q[1]);
+    if (last) hits = hits.slice(0, -1).concat(got);
+    else if (!hits && DECOR.indexOf(q[0]) < 0) hits = got;
+  }
+  return hits;
 }
 
 const CRIES = {
@@ -5277,12 +7344,19 @@ const CRIES = {
 };
 // 動きと演出を組み立てて始める
 function castMove(c) {
-  const start = Math.round(ACTS[c.mv.act](c)), to = c.demo ? c.id : null;
+  const mv = c.mv, start = Math.round(ACTS[mv.act](c)), to = c.demo ? c.id : null, attack = mv.type === "phys" || mv.type === "spec";
   if (c.demo || SCENE.length < CFG.fx.maxParts) {
-    const hits = SHAPES[c.mv.shape](c, start);
+    powerUp(c, start);
+    const hits = playShape(c, start);
+    const center = mv.r ? function () { return off(c.C(), 0, 0.7, 0); } : c.B, head = attack ? center : function () { return host(c); };
+    if (attack) impact(c, hits[0], center);
+    else SHAPES.arrows(c, hits[0]);
+    word(c, hits[0], attack ? 800 : 1200, attack ? mv.w : effectWord(mv), attack ? "rgb(" + c.el.rgb.join(", ") + ")" : mv.type === "support" ? COL.ok : COL.bad, attack ? 0.62 + (RARE_NO[mv.rarity] || 0) * 0.1 : 0.5, function (k) {
+      return off(atV(c, head(), attack ? 0.9 : 0, 0), 0, (attack ? 1.1 : 3.4) + easeOut(k) * 0.7 - CFG.menu.tagUp, 0);
+    });
     soundAt(c.p0, c.el.cast, 1, to);
     if (c.cry) soundAt(c.p0, CRIES[c.type] || "bearRoar2", 1, to);
-    puff(c.A(), c.el, 12, 0.3, 0.4);
+    puff(c.A(), c.el, 14, 0.34, 0.4);
     hits.forEach(function (ms, i) { c.wait(ms, function () { landHit(c, i, hits.length); }); });
   } else c.wait(start, function () { landHit(c, 0, 1); });       // 混み合っているときは効果だけ
   return c;
@@ -5401,7 +7475,7 @@ const ULT_SCENES = {
   shockwave: [["earth", "quake", { r: 6, n: 3, self: true }], ["star", "nova", { r: 6, n: 2 }]],
   freeze: [["ice", "nova", { r: 6, n: 2 }], ["ice", "dome", { me: 1 }]],
   heal: [["heart", "petals", { me: 1 }], ["light", "light", { me: 1 }]],
-  speed: [["wind", "halo", { me: 1 }], ["thunder", "orbit", { me: 1 }]],
+  speed: [["wind", "streaks", { me: 1 }], ["thunder", "circle", { me: 1 }]],
   thunder: [["thunder", "field", { r: 2.5 }]],
   poison: [["poison", "pool", { r: 5 }], ["poison", "petals", { me: 1 }]],
   power: [["fire", "light", { me: 1 }], ["fire", "nova", { r: 2.5 }]],
@@ -5411,7 +7485,7 @@ function ultScene(id, s, aim) {
   for (const q of ULT_SCENES[s.mob.skillId]) {
     const mv = Object.assign({ el: q[0], shape: q[1], type: "support" }, q[2]);
     const c = makeCast(id, { id: id, pos: b.pos.slice() }, s, { id: null, pos: aim }, mv, { mul: 1 }, false);
-    SHAPES[mv.shape](c, 0);
+    playShape(c, 0);
   }
 }
 

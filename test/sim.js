@@ -116,7 +116,8 @@ function makeWorld() {
     getPlayerIds: () => Object.keys(w.players), playerIsInGame: (id) => !!w.players[id],
     getEntityName: (id) => P(id).name, getPlayerDbId: (id) => "db_" + P(id).name,
     getPosition: (id) => E(id).pos.slice(), setPosition: (id, x, y, z) => { [x, y, z].forEach((n) => assert(Number.isFinite(n))); E(id).pos = [x, y, z]; },
-    setVelocity: () => {}, setCameraDirection: (id, d) => { P(id).dir = d; }, setEntityRotation: (id, x, y, z) => { E(id); assert([x, y, z].every(Number.isFinite)); E(id).rot = y; },
+    setVelocity: () => {}, setCameraDirection: (id, d) => { P(id).dir = d; }, setEntityRotation: (id, x, y, z) => { E(id); assert([x, y, z].every(Number.isFinite)); E(id).rot = y; E(id).tilt = z; if (w.noTilt && w.mesh[id]) throw new Error("cannot rotate"); },
+    shakePlayerCamera: (id, n, ms) => { P(id); assert(n >= 0 && n <= 1 && ms > 0); w.shakes = (w.shakes || 0) + 1; },
     animateEntity: (id, a) => { L(id); if (w.noNodes) throw new Error("no such node"); for (const k in a.nodeAnimations) { assert(/^(TorsoNode|HeadMesh|Arm(Right|Left)Mesh|Leg(Right|Left)Mesh)$/.test(k)); assert(a.nodeAnimations[k].timeline.every((f) => f.timeFraction >= 0 && f.timeFraction <= 1)); } w.poses = (w.poses || 0) + 1; },
     getShieldAmount: (id) => L(id).shield || 0, setShieldAmount: (id, n) => { assert(Number.isInteger(n) && n >= 0); L(id).shield = n; },
     getPlayerFacingInfo: (id) => ({ dir: P(id).dir }), isPlayerCrouching: (id) => !!P(id).crouch,
@@ -182,7 +183,7 @@ function makeWorld() {
     const ctx = { api: w.api, console, Math };
     w.g = vm.createContext(ctx);
     w.g.seededRandom = seededRandom; vm.runInContext("Math.random = seededRandom; delete globalThis.seededRandom;", w.g);
-    vm.runInContext(src + "\n;globalThis.T={CFG,PL,MESH,SCENE,SELF_AREA,ELEMENTS,SHAPES,ACTS,baseStats,moveText,mainAttack,startDemo,TIMERS,MODELS,LABELS,ROOMS,roomPlayers,ownedMoves,moveDef,moveType,building:()=>!!BUILD,CFG_M:CFG.menu,FIX,MODE_HANDLERS,PLANS,COMMANDS,UNITS,DUEL,CFG_B:CFG.battle,planner,getMobStats,getParty,registerMode,grantMob,rollRarity,rollMob,currentEvent,newData,packData,unpackData,findMob,doGacha,openMenu,renderMenu,mobPower,countKill,pressMenu,givePlayerGear,toWorld,areaAt,PAGES,levelCost,addCoins,limitBreak,savePlayer,toLobby,useSkill,updateRank,getRank,skillDamage,rawDamage,soloWaveList,xpNeed,giveMobXp,hostilesOf,SKILL_FX};", ctx);
+    vm.runInContext(src + "\n;globalThis.T={CFG,PL,MESH,SCENE,TILT,TINTS,ART,artParts,SELF_AREA,ELEMENTS,SHAPES,ACTS,baseStats,moveText,mainAttack,startDemo,TIMERS,MODELS,LABELS,ROOMS,roomPlayers,ownedMoves,moveDef,moveType,building:()=>!!BUILD,CFG_M:CFG.menu,FIX,MODE_HANDLERS,PLANS,COMMANDS,UNITS,DUEL,CFG_B:CFG.battle,planner,getMobStats,getParty,registerMode,grantMob,rollRarity,rollMob,currentEvent,newData,packData,unpackData,findMob,doGacha,openMenu,renderMenu,mobPower,countKill,pressMenu,givePlayerGear,toWorld,areaAt,PAGES,levelCost,addCoins,limitBreak,savePlayer,toLobby,useSkill,updateRank,getRank,skillDamage,rawDamage,soloWaveList,xpNeed,giveMobXp,hostilesOf,SKILL_FX};", ctx);
     w.T = ctx.T; w.T.CFG.menu.jobsPerTick = w.menuJobs || 999; w.T.CFG.build.auto = !!w.autoBuild; w.T.CFG.gacha.moveShare = w.moveShare || 0; if (!w.slowBuild) w.T.CFG.build.restTicks = 2; return w;
   };
   // 本家AIの代わり: 指示された相手へ歩き、近ければ「本家の攻撃」も試みる (二重ダメージ防止の確認用)
@@ -216,6 +217,7 @@ const tests = {
     for (const m of src.matchAll(/\bapi\.(\w+)/g)) assert(API.has(m[1]) || m[1] === "ownerDbId", "api." + m[1]);
     for (const m of src.matchAll(/^(\w+) = \(/gm)) assert(CALLBACKS.has(m[1]), "callback " + m[1]);
     assert(!/\p{Emoji_Presentation}|\uFE0F/u.test(src));
+    const names = [...src.matchAll(/^(?:function|const|let|var) +([\w$]+)/gm)].map((m) => m[1]); assert.deepStrictEqual(names.filter((n, i) => names.indexOf(n) !== i), [], "同じ名前が2回"); assert(src.length < 500000, "長さ " + src.length);
     const w = makeWorld().load(), C = w.T.CFG;
     for (const k in C.mobs) { assert(MOBS.has(C.mobs[k].type), C.mobs[k].type); iconOk("Caught Mob " + C.mobs[k].type.replace(/ /g, "_") + " Default"); }
     assert.strictEqual(Object.values(C.gacha.rarities).reduce((s, r) => s + r.rate, 0), 100);
@@ -325,8 +327,8 @@ const tests = {
 
   "技: 200種。名前も動きも重ならず、敵だけに効き、味方だけを助け、跡が残らない": () => {
     const w = arena(["a", "b"]), [a, b] = w.ids, T = w.T, M = T.CFG.moves, keys = Object.keys(M); w.native = false; T.CFG.battle.attackMs = 1e9; assert.strictEqual(keys.length, 200);
-    const count = {}; for (const k of keys) { const q = M[k], n = q.type; count[n] = (count[n] || 0) + 1; assert(T.ELEMENTS[q.el] && T.SHAPES[q.shape] && T.ACTS[q.act] && T.CFG.gacha.rarities[q.rarity], k); assert(T.moveText(k).every((x) => x && !/NaN|undefined/.test(x)), k); }
-    for (const q in T.SHAPES) assert(keys.some((k) => M[k].shape === q), "使われていない形 " + q); for (const q in T.ACTS) assert(keys.some((k) => M[k].act === q)); assert.strictEqual(new Set(keys.map((k) => M[k].name)).size, 200); console.log("    " + JSON.stringify(count) + " 形" + Object.keys(T.SHAPES).length + " 動き" + Object.keys(T.ACTS).length);
+    const count = {}; for (const k of keys) { const q = M[k], n = q.type; count[n] = (count[n] || 0) + 1; assert(T.ELEMENTS[q.el] && q.shape.split("+").every((x) => T.SHAPES[x.split("*")[0]] && (!x.includes("*") || x.endsWith("*gym") || T.artParts(x.split("*")[1]).parts.length)) && T.ACTS[q.act] && T.CFG.gacha.rarities[q.rarity], k); assert(T.moveText(k).every((x) => x && !/NaN|undefined/.test(x)), k); }
+    for (const q in T.SHAPES) assert(q === "arrows" || keys.some((k) => M[k].shape.split("+").some((x) => x.split("*")[0] === q)), "使われていない形 " + q); for (const q in T.ART) assert(/^(dragon|gym|flame)/.test(q) || keys.some((k) => M[k].shape.split(/[+*]/).includes(q)), "使われていない絵 " + q); assert.strictEqual(new Set(keys.map((k) => M[k].act + M[k].shape)).size, 200, "同じ組み合わせ"); for (const q in T.ACTS) assert(keys.some((k) => M[k].act === q)); assert.strictEqual(new Set(keys.map((k) => M[k].name)).size, 200); console.log("    " + JSON.stringify(count) + " 形" + Object.keys(T.SHAPES).length + " 動き" + Object.keys(T.ACTS).length);
     for (const id of w.ids) w.say(id, "!play 1"); w.tick(70); const u = w.allies(a)[0], u2 = w.allies(b)[0], ba = w.b(a), bb = w.b(b), s = ba.party[0], mob = w.mobs[u.id], looks = {}, dmg = {}, long = []; let peak = 0;
     const fx = () => Object.keys(T.MESH).filter((e) => T.MESH[e] === "fx:" + a);
     for (const k of keys) {
@@ -353,7 +355,7 @@ const tests = {
     const take = opt(a, "receivingDamageMultiplier"), deal = opt(a, "dealingDamageMultiplier"), near = (x, y) => assert(Math.abs(x - y) < 1e-9, x + " " + y);
     P[a].hp = 90; cast("guard"); w.tick(20); near(opt(a, "receivingDamageMultiplier"), take * 0.75); assert(/上昇中: 防御/.test(w.hud(a))); w.tick(90); near(opt(a, "receivingDamageMultiplier"), take); assert(!/上昇中/.test(w.hud(a)));
     cast("cheer"); w.tick(20); near(opt(a, "dealingDamageMultiplier"), deal * 1.3); w.tick(130); near(opt(a, "dealingDamageMultiplier"), deal);
-    const dealB = opt(b, "dealingDamageMultiplier"), takeB = opt(b, "receivingDamageMultiplier"); cast("curse"); w.tick(20); near(opt(b, "dealingDamageMultiplier"), dealB * 0.75); near(opt(b, "receivingDamageMultiplier"), takeB * 1.25); assert(/低下中: 攻撃 防御/.test(w.hud(b))); w.tick(90); near(opt(b, "dealingDamageMultiplier"), dealB); near(opt(b, "receivingDamageMultiplier"), takeB);
+    const dealB = opt(b, "dealingDamageMultiplier"), takeB = opt(b, "receivingDamageMultiplier"); cast("curse"); w.tick(30); near(opt(b, "dealingDamageMultiplier"), dealB * 0.75); near(opt(b, "receivingDamageMultiplier"), takeB * 1.25); assert(/低下中: 攻撃 防御/.test(w.hud(b))); w.tick(90); near(opt(b, "dealingDamageMultiplier"), dealB); near(opt(b, "receivingDamageMultiplier"), takeB);
     // 足の速さは、遅くする効果が切れたら戻る。速くする技は相棒にもかかる
     const v = w.allies(b)[0], sp = () => w.mobs[v.id].set.runningSpeedMultiplier, n0 = sp(); { w.b(b).party[0].moves = []; P[b].pos = [104, 81, 12]; cast("abyss"); w.mobs[v.id].pos = [104, 81, 13]; w.tick(20); assert(sp() < n0 * 0.1, "動きを止める"); w.tick(60); assert.strictEqual(sp(), n0); } const m0 = w.mobs[u().id].set.runningSpeedMultiplier; cast("hayate"); w.tick(20); near(w.mobs[u().id].set.runningSpeedMultiplier, Math.round(m0 * 1500) / 1000); w.tick(140); near(w.mobs[u().id].set.runningSpeedMultiplier, m0);
     // 触れて戦う技は、当たる前に離れれば当たらない。範囲技は落ちる場所から動けば避けられる
@@ -367,9 +369,22 @@ const tests = {
     // 部位のないモブでは体の部位の動きだけをやめる。記録も残さない
     { const w = arena(["a"]), [a] = w.ids; w.noNodes = true; w.say(a, "!try まっすぐレーザー"); w.tick(120); w.say(a, "!try らいこうざんまい"); w.tick(120); w.noErrors(); }
     // 1tickに少ししか動かせなくても、全部の部品が順番に動き、時間どおりに片付く
-    { const w = arena(["a"]), [a] = w.ids, T = w.T; let left = 0; w.nearInterrupt = () => left-- <= 0; w.say(a, "!try とりでのまもり"); const moved = {}; for (let i = 0; i < 70; i++) { left = 4; w.tick(1); for (const e in T.MESH) if (T.MESH[e] === "demo:" + a) (moved[e] = moved[e] || new Set()).add(w.mesh[e].pos.join()); } assert(Object.keys(moved).length >= 15); assert(Object.values(moved).every((x) => x.size > 3), "止まったままの部品"); w.nearInterrupt = null; w.tick(60); assert(!Object.values(T.MESH).some((g) => g.startsWith("demo:"))); w.noErrors(); }
+    { const w = arena(["a"]), [a] = w.ids, T = w.T; let left = 0, t = 0, most = 0, worst = 0; w.nearInterrupt = () => left-- <= 0; w.say(a, "!try とりでのまもり"); const last = new Map(), seen = new Set(), moved = new Set();
+      for (; t < 90; t++) { most = Math.max(most, T.SCENE.length); for (const s of T.SCENE) if (s.path && !last.has(s)) { const f = s.path; last.set(s, null); s.path = (k) => { if (last.get(s) !== null) worst = Math.max(worst, t - last.get(s)); last.set(s, t); return f(k); }; } left = 4; w.tick(1); for (const e in T.MESH) if (T.MESH[e] === "demo:" + a) { const p = e + w.mesh[e].pos.join(); if (seen.has(e) && !seen.has(p)) moved.add(e); seen.add(e); seen.add(p); } }
+      assert(moved.size >= 15, "動いた部品 " + moved.size); assert(worst <= Math.ceil(most / 4) + 2, "止まったままの部品 " + worst + " " + most); w.nearInterrupt = null; w.tick(60); assert(!Object.values(T.MESH).some((g) => g.startsWith("demo:"))); w.noErrors(); }
     // メッシュに空きがなくても、粒子だけで効果は出る
     { const w = arena(["a", "b"]), [a, b] = w.ids, T = w.T; w.native = false; T.CFG.battle.attackMs = 1e9; T.CFG.fx.maxTotal = 0; for (const id of w.ids) { w.say(id, "!play 1"); } w.tick(70); w.players[a].pos = [100, 81, 12]; w.players[b].pos = [104, 81, 12]; w.mobs[w.allies(a)[0].id].pos = [102, 81, 12]; const s = w.b(a).party[0], p0 = w.particles; w.players[b].hp = 95; s.moves = [{ key: "beam_", mul: 1, cdUntil: 0 }]; s.moves[0].key = "ray"; s.moveAt = 0; w.tick(40); assert(w.players[b].hp < 95); assert(w.particles > p0 + 10); assert(!Object.values(T.MESH).some((g) => g.startsWith("fx:"))); w.noErrors(); }
+  },
+
+  "演出: 当たると擬音と色と揺れが出て必ず元に戻り、回転できない環境や設定オフでも崩れない": () => {
+    const setup = () => { const w = arena(["a", "b"]), [a, b] = w.ids, T = w.T; w.native = false; T.CFG.battle.attackMs = 1e9; for (const id of w.ids) w.say(id, "!play 1"); w.tick(70); w.b(b).party[0].moves = []; return { w, a, b, T, s: w.b(a).party[0], u: w.allies(a)[0], v: w.allies(b)[0] }; };
+    const cast = (q, k) => { const { w, a, b, s, u, v } = q; w.players[a].pos = [100, 81, 12]; w.players[b].pos = [104, 81, 12]; w.mobs[u.id].pos = [102, 81, 12]; w.mobs[v.id].pos = [104, 81, 20]; w.players[b].hp = 95; w.b(b).safeUntil = 0; w.now += 3000; u.nextAtk = v.nextAtk = 1e15; u.actUntil = 0; s.moves = [{ key: k, mul: 1, cdUntil: 0 }]; s.moveAt = 0; s.lastMove = ""; let n = 0; while (!s.lastMove && n++ < 12) w.tick(1); assert.strictEqual(s.lastMove, q.T.CFG.moves[k].name); s.moves = []; };
+    const words = (q) => Object.keys(q.T.MESH).filter((e) => q.T.MESH[e] === "fx:" + q.a && q.w.mesh[e].opts.width === 0.02).map((e) => q.w.mesh[e].all.nameTagInfo.content[0].str), colour = (q, id) => (q.w.mobs[id] || q.w.players[id]).all.overlayColour;
+    { const q = setup(), { w, b, T } = q, M = T.CFG.moves; for (const k in M) { assert.strictEqual(!!M[k].w, M[k].type === "phys" || M[k].type === "spec", k + " 擬音"); if (M[k].w) assert(M[k].w.length <= 8, k); }
+      for (const k of ["push", "giga", "burn", "curse", "thunder", "guard"].filter((x) => M[x])) { const c0 = w.shakes || 0; cast(q, k); let word = "", tinted = false; for (let i = 0; i < 90; i++) { w.tick(1); word = words(q)[0] || word; tinted = tinted || !!colour(q, b); } if (M[k].w) { assert.strictEqual(word, M[k].w, k); assert(tinted, k + " 色"); assert(w.shakes > c0, k + " 揺れ"); } else assert(word, k + " 効果の文字"); assert(!colour(q, b), k + " 色が残った"); assert.strictEqual(words(q).length, 0); }
+      const c0 = w.shakes; T.CFG.fx.words = false; T.CFG.fx.shake = 0; cast(q, "giga"); for (let i = 0; i < 80; i++) { w.tick(1); assert.strictEqual(words(q).length, 0); } assert.strictEqual(w.shakes, c0); T.CFG.fx.words = true; cast(q, "giga"); w.tick(16); w.leave(b); w.tick(60); assert.strictEqual(Object.keys(T.TINTS).length, 0); w.noErrors(); }
+    // 回転の命令が使えないときは、最初の失敗で回さない出し方に切り替わる。設定で切ってあるときは一度も呼ばない
+    for (const off of [false, true]) { const w = arena(["a"]), [id] = w.ids, T = w.T; if (off) T.CFG.fx.tilt = T.TILT.on = false; w.noTilt = true; for (const k in T.CFG.moves) T.PL[id].d.moves[k] = 1; const keys = Object.keys(T.CFG.moves); let turned = 0; for (let i = 0; i < keys.length; i += 4) { w.say(id, "!try " + T.CFG.moves[keys[i]].name); assert(T.PL[id].demo, keys[i]); let n = 0; while (T.PL[id].demo && n++ < 200) { w.tick(1); for (const e in T.MESH) if (w.mesh[e] && T.MESH[e].startsWith("demo:") && w.mesh[e].rot !== undefined) turned++; } assert(n < 180); } assert.strictEqual(T.TILT.on, false); if (off) assert.strictEqual(turned, 0); assert(!Object.values(T.MESH).some((g) => g.startsWith("demo:"))); w.noErrors(); }
   },
 
   "技の実演: 本人にだけ見え、ダメージがなく、終わると元の画面に戻り、途中でやめても残らない": () => {

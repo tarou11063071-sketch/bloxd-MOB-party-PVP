@@ -66,7 +66,8 @@ const CFG = {
   areaMargin: 9,      // 現在地判定で外側に広げる幅
   voidDepth: 12,      // 床からこれだけ落ちたらロビーへ戻す
 
-  build: { opsPerTick: 10, maxRect: [16, 8, 16], maxBlocks: 256, viewHeight: 15, stallTicks: 600 },
+  // auto: 管理者が入ったとき、未建築の部屋があれば自動で全部建てる
+  build: { auto: true, opsPerTick: 10, maxRect: [16, 8, 16], maxBlocks: 256, viewHeight: 15, stallTicks: 600 },
 
   modes: {
     ffa1: { name: "自由乱闘 ソロ (1体)", area: "ffa1", party: 1 },
@@ -1673,19 +1674,20 @@ function startBuild(id, only) {
   if (!keys.length) {
     return tell(id, only === "new" ? "未建築の部屋はありません。" : "エリア名: " + Object.keys(ROOMS).join(" / ") + " / new (未建築だけ) / duel-3 のような部屋名", COL.bad);
   }
-  const ops = [];
-  for (const k of keys) {
-    const B = planner(k);
-    PLANS[CFG.areas[k].kind](B);
-    for (const op of B.ops) ops.push(op);
-  }
   // 戦闘中の人をロビーへ戻してから建てる
   for (const other of Object.keys(PL)) if (PL[other].mode) safe("buildKick", function () { toLobby(other); });
   if (keys.indexOf("lobby") >= 0) removeGroup("fixture");
   FIX.ready = false;       // 看板などは建築後に作り直す
   closeMenu(id);
-  BUILD = { by: id, keys: keys, ops: ops, i: 0, area: null, stall: 0, retry: 0, failed: {}, nextReport: 0.25 };
-  tell(id, "建築を開始します (" + keys.length + "エリア / " + ops.length + "工程)。自動で各エリアの上空へ移動します。", COL.info);
+  BUILD = { by: id, keys: keys, k: 0, plans: 0, ops: null, i: 0, stall: 0, retry: 0, failed: {}, nextReport: 0.25 };
+  tell(id, "建築を開始します (" + keys.length + "エリア)。自動で各エリアの上空へ移動します。", COL.info);
+}
+
+// 未建築の部屋があれば、管理者が入ったときに自動で全部建てる。失敗が続くときは繰り返さない
+let autoBuildOff = false;
+function autoBuild(id) {
+  if (!CFG.build.auto || autoBuildOff || BUILD || !PL[id] || !api.playerIsInGame(id)) return;
+  if (Object.keys(CFG.areas).some(function (k) { return !getBuilt()[k]; })) startBuild(id, "new");
 }
 
 // 工程を一番長い辺で半分に割る。1ブロックなら null
@@ -1703,12 +1705,24 @@ function buildTick() {
   const b = BUILD;
   if (!b) return;
   const online = PL[b.by] && api.playerIsInGame(b.by);
-  if (b.i < b.ops.length) b.area = b.ops[b.i].area;
+  const area = b.keys[b.k];
   // チャンクはプレイヤーの周囲だけ読み込まれるので、建築者を対象エリアの上空に留める
   if (online) {
-    const v = toWorld(b.area, [0, CFG.build.viewHeight, 0]);
+    const v = toWorld(area, [0, CFG.build.viewHeight, 0]);
     api.setPosition(b.by, v[0], v[1], v[2]);
     api.setVelocity(b.by, 0, 0, 0);
+  }
+  // 設計図は1tickに1エリアずつ作る。まとめて作ると処理時間の上限にかかることがある
+  if (!b.ops) {
+    if (++b.plans > 5) {
+      b.failed[area] = true;
+      return nextArea(b, online);
+    }
+    const B = planner(area);
+    PLANS[CFG.areas[area].kind](B);
+    b.ops = B.ops;
+    b.i = 0;
+    return;
   }
   const loaded = {};
   const isLoaded = function (x, y, z) {
@@ -1718,7 +1732,7 @@ function buildTick() {
   };
   for (let n = 0; n < CFG.build.opsPerTick && b.i < b.ops.length; n++) {
     const op = b.ops[b.i];
-    if (op.area !== b.area || api.isNearInterrupt()) break;
+    if (api.isNearInterrupt()) break;
     let ready = true;
     // 1工程は最大16x8x16なので、8つの角を見れば触れる全チャンクを確認できる
     for (let c = 0; c < 8 && ready; c++) {
@@ -1727,9 +1741,9 @@ function buildTick() {
     if (!ready) {
       if (++b.stall < CFG.build.stallTicks) return;     // 読み込み待ち
       // このエリアは諦めて次へ。建築者が抜けたあとは先へ進めないので、残り全部を未完了にする
-      while (b.i < b.ops.length && (!online || b.ops[b.i].area === op.area)) b.failed[b.ops[b.i++].area] = true;
-      b.stall = 0;
-      break;
+      b.failed[area] = true;
+      if (!online) while (b.k < b.keys.length - 1) b.failed[b.keys[++b.k]] = true;
+      return nextArea(b, online);
     }
     b.stall = 0;
     try {
@@ -1752,20 +1766,31 @@ function buildTick() {
       break;
     }
   }
-  if (online && b.i / b.ops.length >= b.nextReport && b.i < b.ops.length) {
-    tell(b.by, "建築 " + Math.floor(b.i / b.ops.length * 100) + "%", COL.dim);
+  if (b.i >= b.ops.length) nextArea(b, online);
+}
+
+// 1エリアごとに保存するので、途中で抜けても次は続きから建てられる
+function nextArea(b, online) {
+  if (!b.failed[b.keys[b.k]]) {
+    getBuilt()[b.keys[b.k]] = 1;
+    safe("saveBuilt", function () { api.setLobbyDbValue(CFG.save.builtKey, JSON.stringify(getBuilt())); });
+  }
+  b.k++;
+  b.ops = null;
+  b.i = b.stall = b.retry = b.plans = 0;
+  if (b.k >= b.keys.length) return finishBuild(b, online);
+  if (online && b.k / b.keys.length >= b.nextReport) {
+    tell(b.by, "建築 " + Math.floor(b.k / b.keys.length * 100) + "%", COL.dim);
     b.nextReport += 0.25;
   }
-  if (b.i >= b.ops.length) finishBuild(b, online);
 }
 
 function finishBuild(b, online) {
   BUILD = null;
   const built = getBuilt();
   const failed = Object.keys(b.failed);
-  for (const k of b.keys) if (!b.failed[k]) built[k] = 1;
-  safe("saveBuilt", function () { api.setLobbyDbValue(CFG.save.builtKey, JSON.stringify(built)); });
   if (!online) return;
+  if (failed.length) autoBuildOff = true;
   if (built.lobby) toLobby(b.by);
   if (failed.length) tell(b.by, "未完了のエリア: " + failed.join(", ") + "。!buildworld <エリア名> でやり直せます。", COL.bad);
   else tell(b.by, "建築が完了しました。", COL.ok);
@@ -3760,10 +3785,7 @@ function setupPlayer(id, joined) {
     if (getBuilt().lobby) safe("spawn", function () { toLobby(id); });
     tell(id, "MOB PARTNER PVP へようこそ。棒の右クリックか !menu で育成メニュー、!help で操作一覧。", COL.gold);
   }
-  if (admin && !getBuilt().lobby) tell(id, "ロビーが未建築です。!buildworld で全エリアを自動建築します。", COL.info);
-  else if (admin && Object.keys(CFG.areas).some(function (k) { return !getBuilt()[k]; })) {
-    tell(id, "未建築の部屋があります。!buildworld new で足りない部屋だけを建築します。", COL.info);
-  }
+  if (admin) later(1500, function () { autoBuild(id); });
   p.area = safe("area", function () { return areaAt(api.getPosition(id)); }) || null;
   // コードを保存し直すと戦闘状態が消えるため、戦闘場に残っている人はロビーへ戻す
   if (!joined && p.area && p.area !== "lobby" && !BUILD && getBuilt().lobby) safe("recover", function () { toLobby(id); });

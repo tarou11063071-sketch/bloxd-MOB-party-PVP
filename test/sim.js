@@ -171,8 +171,8 @@ function makeWorld() {
     const ctx = { api: w.api, console, Math };
     w.g = vm.createContext(ctx);
     w.g.seededRandom = seededRandom; vm.runInContext("Math.random = seededRandom; delete globalThis.seededRandom;", w.g);
-    vm.runInContext(src + "\n;globalThis.T={CFG,PL,MESH,MODELS,LABELS,ROOMS,roomPlayers,CFG_M:CFG.menu,FIX,MODE_HANDLERS,PLANS,COMMANDS,UNITS,DUEL,CFG_B:CFG.battle,planner,getMobStats,getParty,registerMode,grantMob,rollRarity,rollMob,currentEvent,newData,packData,unpackData,findMob,doGacha,openMenu,renderMenu,mobPower,countKill,pressMenu,givePlayerGear,toWorld,areaAt,PAGES,levelCost,addCoins,limitBreak,savePlayer,toLobby,useSkill,updateRank,getRank,skillDamage,soloWaveList,xpNeed,giveMobXp,hostilesOf,SKILL_FX};", ctx);
-    w.T = ctx.T; w.T.CFG.menu.jobsPerTick = w.menuJobs || 999; return w;
+    vm.runInContext(src + "\n;globalThis.T={CFG,PL,MESH,MODELS,LABELS,ROOMS,roomPlayers,building:()=>!!BUILD,CFG_M:CFG.menu,FIX,MODE_HANDLERS,PLANS,COMMANDS,UNITS,DUEL,CFG_B:CFG.battle,planner,getMobStats,getParty,registerMode,grantMob,rollRarity,rollMob,currentEvent,newData,packData,unpackData,findMob,doGacha,openMenu,renderMenu,mobPower,countKill,pressMenu,givePlayerGear,toWorld,areaAt,PAGES,levelCost,addCoins,limitBreak,savePlayer,toLobby,useSkill,updateRank,getRank,skillDamage,soloWaveList,xpNeed,giveMobXp,hostilesOf,SKILL_FX};", ctx);
+    w.T = ctx.T; w.T.CFG.menu.jobsPerTick = w.menuJobs || 999; w.T.CFG.build.auto = !!w.autoBuild; return w;
   };
   // 本家AIの代わり: 指示された相手へ歩き、近ければ「本家の攻撃」も試みる (二重ダメージ防止の確認用)
   w.stepWorld = () => {
@@ -215,7 +215,7 @@ const tests = {
   "建築: 全エリアが完成し、出現地点が空いていて床がある": () => {
     const w = makeWorld().load(), id = w.join("owner"), C = w.T.CFG;
     assert.strictEqual(w.say(id, "!buildworld"), false);
-    let n = 0; while (!w.lobbyDb[C.save.builtKey] && n++ < 9000) w.tick(1);
+    let n = 0; while (w.T.building() && n++ < 9000) w.tick(1);
     w.noErrors();
     assert.deepStrictEqual(Object.keys(JSON.parse(w.lobbyDb[C.save.builtKey])).sort(), Object.keys(C.areas).sort());
     assert(w.maxSetPerTick >= 8 && w.maxSetPerTick <= 15, "ops/tick " + w.maxSetPerTick);
@@ -287,8 +287,16 @@ const tests = {
     w.say(o2, "!buildworld solo-2"); w.tick(300); assert.strictEqual(bl().length, 11); const mark = w.T.toWorld("duel-2", [0, 1, 0]); w.blocks.set(mark.join(), "Dirt"); w.say(o2, "!buildworld new"); w.tick(4000); assert.strictEqual(bl().length, Object.keys(w.T.CFG.areas).length); assert.strictEqual(w.block(...mark), "Dirt", "建築済みの部屋は触らない"); w.say(o2, "!buildworld new"); assert(/ありません/.test(w.chat.at(-1)[1])); w.noErrors();
   },
 
+  "建築: 管理者が入ると全部屋を自動で建て、途中で抜けても続きから建つ": () => {
+    const w = makeWorld(); w.autoBuild = true; w.load(); const all = Object.keys(w.T.CFG.areas).length, bl = () => Object.keys(JSON.parse(w.lobbyDb.mpp_built_v1 || "{}")).length;
+    const g = w.join("guest"); w.tick(100); assert(!w.T.building(), "管理者以外では始めない"); w.leave(g);
+    const o = w.join("owner"); w.tick(20); assert(!w.T.building()); w.tick(150); assert(w.T.building()); assert(bl() > 0 && bl() < all, "途中 " + bl()); w.leave(o); w.tick(700); assert(!w.T.building()); const half = bl(); assert(half < all);
+    const o2 = w.join("owner"); w.tick(60); assert(w.T.building()); w.load(); w.tick(80); assert(w.T.building(), "コードを保存し直しても続く"); let n = 0; while (w.T.building() && n++ < 5000) w.tick(1); assert.strictEqual(bl(), all); assert.strictEqual(w.T.areaAt(w.players[o2].pos), "lobby");
+    w.leave(o2); w.join("owner"); w.tick(100); assert(!w.T.building(), "完成後は建て直さない"); w.noErrors();
+  },
+
   "建築: setBlockRect の上限を超えない。上限が下がっても割って完成する": () => {
-    const build = (max) => { const w = makeWorld().load(); w.rectMax = max; const o = w.join("owner"); w.say(o, "!buildworld"); let n = 0; while (!w.lobbyDb.mpp_built_v1 && n < 60000) { w.tick(1); n++; } assert.strictEqual(Object.keys(JSON.parse(w.lobbyDb.mpp_built_v1)).length, 22); w.noErrors(); return [w, n]; };
+    const build = (max) => { const w = makeWorld().load(); w.rectMax = max; const o = w.join("owner"); w.say(o, "!buildworld"); let n = 0; while (w.T.building() && n < 60000) { w.tick(1); n++; } assert.strictEqual(Object.keys(JSON.parse(w.lobbyDb.mpp_built_v1)).length, 22); w.noErrors(); return [w, n]; };
     const [a, n] = build(360), [b, m] = build(100); assert(!a.overs, "上限超過"); assert(b.overs > 0); console.log("    全エリア " + (n / 20).toFixed(1) + "秒, 上限100のとき " + (m / 20).toFixed(1) + "秒");
     assert.strictEqual(a.blocks.size, b.blocks.size); for (const [k, v] of a.blocks) assert.strictEqual(b.blocks.get(k), v);
   },

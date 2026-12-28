@@ -1,6 +1,6 @@
 # MOB PARTNER PVP (Bloxd.io World Code)
 
-第1回: データ保存、自動建築、装備、ガチャ、3D育成メニュー。バトルモードは第2回で接続する。
+モブを集めて育て、相棒として連れて戦うゲーム。`index.js` 1ファイルで動く。
 
 ## 導入
 
@@ -10,42 +10,53 @@
    座標 (`CFG.areas`) にある既存の建物は上書きされる。
 4. 一部だけ作り直すときは `!buildworld lobby` のようにエリア名を付ける (`lobby` `ffa1` `ffa2` `duel` `solo`)。
 
+第1回のコードで建築済みのワールドは、`index.js` を貼り替えるだけでよい。セーブデータもそのまま使える。
+
 ## コマンド
 
 | コマンド | 内容 |
 | --- | --- |
-| `!menu` / `!close` | 3D育成メニューを開く / 閉じる |
+| `!play 1` / `!play 2` | FFA 1体モード / 2体モード |
+| `!play duel` | 1vs1の待機所へ |
+| `!duel 1` / `!duel 2` | 1vs1の1体戦 / 2体戦の待機列に入る |
+| `!play solo` / `!solo 1` / `!solo 2` | ソロ稼ぎ (数字は連れて行く相棒の数) |
+| `!lobby` | ロビーへ戻る |
+| `!rank` | ランキング上位10名 |
+| `!menu` / `!close` | 3D育成メニューを開く / 閉じる (出撃中は不可) |
 | `!gacha` / `!gacha10` | ガチャ 1回 / 10連 |
 | `!gear` / `!enchant` | 装備強化 / エンチャントのショップ |
-| `!lobby` | ロビーへ戻る |
 | `!help` | 一覧 |
 | `!buildworld [エリア名]` | 管理者: 自動建築 |
 | `!addcoins 数` / `!addgems 数` | 管理者: 動作確認用の付与 |
 
-## バトルモードの接続 (第2回)
+## 出撃中のスロット
 
-```js
-registerMode("ffa1", {              // ffa1 / ffa2 / duel / solo
-  onEnter(id) {},                   // ゲートに乗ったとき。出現位置への移動もここで行う
-  onLeave(id) {},                   // ロビーへ戻る / 退出するとき
-  onTick(ms) {},
-  onRespawn(id) { return [x, y, z]; },
-  allowDamage(attacker, victim) { return true; },  // 同じモードにいる2人だけに呼ばれる
-});
-```
-
-| 名前 | 内容 |
+| スロット | 内容 |
 | --- | --- |
-| `PL[id].d` | セーブデータ。書き換えたら `markDirty(id)` を呼ぶ |
-| `getParty(id, 1 または 2)` | 編成中のモブデータの配列 |
-| `getMobStats(mob)` | 育成込みの `type` `hp` `atk` `def` `spd` `damageTakenMul` `lifesteal` `regenPerSec` `skillId` `skillCdMs` |
-| `CFG.skills[skillId]` | 必殺技の範囲、威力、時間 |
-| `toWorld(エリア名, 相対座標)` | `CFG.areas` の出現地点をワールド座標に変換 |
-| `addCoins` / `addGems` / `spend` | 通貨の増減 |
-| `givePlayerGear(id)` | 装備の再配布 |
-| `toLobby(id)` | モードを抜けてロビーへ |
-| `setPodiumLabel(順位, 名前, 説明)` | 展示台の表示 |
-| `makeMesh` / `removeGroup` | 上限管理つきのメッシュ作成 / 一括削除 |
+| 1番 (index 0) | 武器 |
+| 2番 (index 1) | 1体目の必殺技。右クリックで発動し、下のバーがたまると再使用できる |
+| 3番 (index 2) | 2体目の必殺技 (2体編成のときだけ) |
+| 9番 (index 8) | ロビーへ戻る。1vs1の試合中は2回押しで棄権 |
+
+## モード
+
+| モード | 相棒 | ルールと報酬 |
+| --- | --- | --- |
+| `ffa1` | 1体用の編成 | 撃破 35コイン + 10ガチャ石。3連勝から賞金首になり、倒した人に連勝数 x 20コインを追加 (上限200)。3秒で復活 |
+| `ffa2` | 2体用の編成 | 撃破 45コイン + 12ガチャ石。ほかは同じ |
+| `duel` | 1体戦 / 2体戦 | 3秒の秒読み後に開始、制限120秒。勝者 レート+25, 80コイン, 25石 / 敗者 レート-15 (下限800), 15コイン。時間切れは残りHPの割合で判定し、同じなら引き分け。途中退出は敗北 |
+| `solo` | 1体 / 2体 | Wave制で5Waveごとにボス。撃破とWaveクリアで報酬。倒れると終了。同時5人まで |
+
+数値はすべて `CFG.battle` `CFG.ffa` `CFG.duel` `CFG.solo` `CFG.skills` `CFG.traits` にある。
+
+## 仕組み
+
+- 相棒と敵モブの移動は本家AI (`setMobAiState`) に任せ、攻撃は `strike()` だけが行う。本家AIの攻撃はコールバックで止めている。
+- 対人の相棒ダメージは `pvpCap` で頭打ちにし、育成差だけで一撃にならないようにしている。
+- 召喚モブは `UNITS`、メッシュは `MESH` で管理し、帰還・死亡・退出で消す。コードを保存し直したときに残ったものは、起動時に目印 (`metaInfo`) と控えた ID を使って消す。
+- 展示台はロビーDBの上位3名 (レート順、同点はキル数順)。試合終了、撃破、参加、1分ごとに更新し、変わった順位だけ作り直す。
+
+モードを追加するときは `registerMode(名前, { partySize, onEnter, onLeave, onTick, onRespawn, onDeath, onRevive, allowDamage, hud })` を使う。引数は `index.js` の `registerMode` のコメントを参照。
 
 ## 検査
 
@@ -55,4 +66,5 @@ git clone https://github.com/Bloxdy/code-api ../code-api
 node test/sim.js ../code-api
 ```
 
-`test/sim.js` は公式ドキュメントと名前を突き合わせ、模擬の `api` で建築から保存までを動かす。実機の見た目は対象外。
+`test/sim.js` は公式ドキュメントと名前を突き合わせ、模擬の `api` で建築、育成、4モード、展示台、後始末までを動かす。
+`SEED=数字` で乱数の並びを変え、`ONLY=FFA` のように項目名の一部を渡すとその項目だけ実行する。実機の見た目と操作感は対象外。

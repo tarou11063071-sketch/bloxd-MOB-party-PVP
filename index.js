@@ -1,7 +1,7 @@
 // ============================================================
-// MOB PARTNER PVP  第1回: データ基盤 / 自動建築 / 装備 / ガチャ / 3D育成メニュー
+// MOB PARTNER PVP
 // Bloxd.io World Code (F8 の index.js に全文を貼り付ける)
-// 第2回のバトルモードは registerMode() で接続する (README.md 参照)
+// 導入手順と構成は README.md 参照
 // ============================================================
 
 // ============================================================
@@ -11,7 +11,7 @@ const CFG = {
   // 管理者のプレイヤー名 (例: ["name1", "name2"])。ワールド所有者は書かなくても管理者になる
   admins: [],
 
-  save: { key: "mpp_data_v1", backupKey: "mpp_data_v1_bak", builtKey: "mpp_built_v1", debounceMs: 1000 },
+  save: { key: "mpp_data_v1", backupKey: "mpp_data_v1_bak", builtKey: "mpp_built_v1", rankKey: "mpp_rank_v1", meshKey: "mpp_mesh_v1", debounceMs: 1000 },
   start: { coins: 200, gems: 100, rating: 1000, weaponTier: 0, armorTier: 1 },
 
   // ---------- 座標 (origin = 各エリア床の中心。それ以外は origin からの相対座標) ----------
@@ -23,7 +23,7 @@ const CFG = {
       gacha: [0, 1, 0],
       npcGear: { pos: [-10.5, 1, -4], yaw: Math.PI / 2 },
       npcEnchant: { pos: [-10.5, 1, 6.5], yaw: Math.PI / 2 },
-      // 1位, 2位, 3位 の展示位置 (第2回で3D展示を置く)
+      // 1位, 2位, 3位 の展示位置
       podium: [[11.5, 4, 0.5], [11.5, 3, -2.5], [11.5, 2, 3.5]],
       gates: [
         { mode: "ffa1", x: -12, color: "Red" },
@@ -47,6 +47,7 @@ const CFG = {
       name: "1vs1 タイマンアリーナ", origin: [0, 80, 100], half: 14, top: 12,
       entry: [0, 5, -17],                 // 待機デッキ
       wait: [[-3, 5, -17], [3, 5, -17]],
+      signs: [[-3, 6.2, -19.6], [3, 6.2, -19.6]],   // 1体戦 / 2体戦 の受付板
       red: [-11, 1, 0], blue: [11, 1, 0], // 赤コーナー / 青コーナー
     },
     solo: {
@@ -87,8 +88,10 @@ const CFG = {
     { name: "ムーンストーン級防具", set: "Astral", cost: 14000, takeMul: 0.9 },
   ],
   armorParts: [[46, "Helmet"], [47, "Chestplate"], [48, "Gauntlets"], [49, "Leggings"], [50, "Boots"]],
-  slots: { weapon: 0, menu: 8 },
+  slots: { weapon: 0, skill: [1, 2], menu: 8 },
   menuItem: "Book",
+  // 出撃中だけ配るアイテム (右クリックしても本家の効果が出ない素材を使う)
+  battleItems: { skill: ["Moonstone Fragment", "Diamond Fragment"], back: "Wooden Key" },
 
   // ---------- エンチャント (費用 = cost x 次のレベル) ----------
   enchants: {
@@ -149,25 +152,75 @@ const CFG = {
     spdCap: 1.8,
     barMax: { hp: 900, atk: 80, def: 100, spd: 1.8 },            // 3Dバーが満タンになる値
   },
-  // 特性: 数値は getMobStats() に反映。lifesteal / regenPerSec / cdMul は第2回の戦闘で参照
+  // 特性: Mul は getMobStats() に反映。ownerSpeed / lifesteal / regenPerSec は戦闘中に参照する
   traits: {
-    brave: { name: "攻撃特化", desc: "ATK+15%", atkMul: 1.15 },
-    ironwall: { name: "鉄壁", desc: "DEF+20%", defMul: 1.2 },
-    swift: { name: "俊足", desc: "移動速度+15%", spdMul: 1.15 },
-    vampire: { name: "吸血", desc: "攻撃時に小回復", lifesteal: 0.1 },
-    regen: { name: "再生", desc: "毎秒HP回復", regenPerSec: 0.01 },
+    brave: { name: "攻撃特化", desc: "攻撃と必殺技+15%", atkMul: 1.15, skillMul: 1.15 },
+    ironwall: { name: "鉄壁", desc: "受けるダメージ-20%", takenMul: 0.8 },
+    swift: { name: "俊足", desc: "主人と相棒が加速", spdMul: 1.15, ownerSpeed: 1 },
+    vampire: { name: "吸血", desc: "攻撃命中で主人を回復", lifesteal: 0.1 },
+    regen: { name: "再生", desc: "主人と相棒が自動回復", regenPerSec: 0.01 },
     spirit: { name: "闘志", desc: "必殺技CT-20%", cdMul: 0.8 },
   },
-  // 必殺技: 効果の実行は第2回。数値はここで一元管理する
+  // 必殺技: ダメージ = (power + 相棒の攻撃力 x scale) x 必殺技威力
   skills: {
-    shockwave: { name: "衝撃波", desc: "周囲をノックバック", cdMs: 14000, radius: 6, power: 12 },
-    freeze: { name: "凍結波", desc: "周囲をスロー", cdMs: 16000, radius: 6, durationMs: 4000 },
-    heal: { name: "ヒールパルス", desc: "主人を回復", cdMs: 18000, healFrac: 0.25 },
-    speedboost: { name: "スピードブースト", desc: "主人を加速", cdMs: 16000, durationMs: 5000 },
-    thunder: { name: "サンダーボルト", desc: "前方に落雷", cdMs: 15000, range: 14, radius: 3, power: 25 },
-    poison: { name: "ポイズンミスト", desc: "周囲に毒ダメージ", cdMs: 17000, radius: 5, durationMs: 5000 },
-    power: { name: "パワーチャージ", desc: "一時的に攻撃力アップ", cdMs: 20000, durationMs: 6000 },
+    shockwave: { name: "衝撃波", desc: "周囲にダメージと吹き飛ばし", cdMs: 14000, radius: 6, power: 10, scale: 1, push: 10 },
+    freeze: { name: "凍結波", desc: "周囲にダメージと強スロー", cdMs: 16000, radius: 6, power: 6, scale: 0.6, durationMs: 2500, level: 3 },
+    heal: { name: "ヒールパルス", desc: "主人と相棒を回復", cdMs: 18000, healFrac: 0.3 },
+    speed: { name: "スピードブースト", desc: "主人の速度とジャンプ強化", cdMs: 16000, durationMs: 4000, level: 2 },
+    thunder: { name: "サンダーボルト", desc: "視線の先に落雷", cdMs: 15000, range: 12, radius: 2.5, power: 18, scale: 1.6 },
+    poison: { name: "ポイズンミスト", desc: "周囲に継続ダメージ", cdMs: 17000, radius: 6, durationMs: 5000, power: 3, scale: 0.3 },
+    power: { name: "パワーチャージ", desc: "主人の攻撃力を強化", cdMs: 20000, durationMs: 5000, level: 2 },
   },
+
+  // ---------- 戦闘 ----------
+  battle: {
+    aiEveryTicks: 4,          // 相棒と敵の思考間隔
+    seek: 12,                 // 主人からこの範囲の敵を狙う
+    followDist: 10, warpDist: 14,   // これ以上離れたら主人のもとへ戻る / ワープする
+    attackMs: 1200, reach: 2.8, runSpeed: 5.2,
+    rangedReach: { "Draugr Skeleton": 9, "Frost Skeleton": 9 },
+    downMs: 15000,            // 倒れた相棒の再召喚まで
+    respawnSecs: 3, protectMs: 2500,
+    focusMs: 5000,            // 主人が殴った / 殴られた相手を優先する時間
+    creditMs: 8000,           // 落下などの死亡を、直前に攻撃した人の撃破とみなす時間
+    pvpCap: 18, pvpHalf: 30,  // 対人ダメージ = pvpCap x ATK / (ATK + pvpHalf)。育成差で一撃にならないための頭打ち
+    pveMul: 1.6,              // モブに対する相棒の攻撃倍率
+    maxUnits: 60,             // 召喚中モブの総数の上限 (敵モブだけがこの制限で待たされる)
+  },
+  // xp は編成中の相棒に入る経験値
+  ffa: {
+    ffa1: { coins: 35, gems: 10, xp: 40 },
+    ffa2: { coins: 45, gems: 12, xp: 50 },
+    bountyFrom: 3, bountyPerStreak: 20, bountyMax: 200,
+  },
+  duel: {
+    countMs: 3000, limitMs: 120000, resultMs: 3500, minRating: 800,
+    win: { rating: 25, coins: 80, gems: 25, xp: 60 },
+    lose: { rating: -15, coins: 15, gems: 0, xp: 20 },
+  },
+  solo: {
+    maxPlayers: 5, maxAlive: 5, spawnMs: 700, restMs: 4000, bossEvery: 5, dropGemRate: 0.4,
+    foes: [
+      { type: "Draugr Zombie", name: "ドラウグゾンビ", from: 1, hp: 60, atk: 6, spd: 0.8 },
+      { type: "Wolf", name: "はぐれオオカミ", from: 2, hp: 50, atk: 6, spd: 1.05 },
+      { type: "Draugr Skeleton", name: "ドラウグスケルトン", from: 3, hp: 45, atk: 6, spd: 0.8 },
+      { type: "Frost Zombie", name: "フロストゾンビ", from: 5, hp: 90, atk: 8, spd: 0.8 },
+      { type: "Frost Skeleton", name: "フロストスケルトン", from: 7, hp: 70, atk: 8, spd: 0.8 },
+      { type: "Bear", name: "荒ぶるクマ", from: 9, hp: 140, atk: 11, spd: 0.95 },
+      { type: "Cave Golem", name: "ケイブゴーレム", from: 12, hp: 200, atk: 13, spd: 0.75 },
+    ],
+    bosses: [
+      { type: "Draugr Knight", name: "ドラウグナイト" },
+      { type: "Magma Golem", name: "マグマゴーレム" },
+      { type: "Frost Golem", name: "フロストゴーレム" },
+      { type: "Draugr Reaver", name: "ドラウグリーヴァー" },
+    ],
+    boss: { hp: 320, atk: 12, spd: 0.8, scale: 1.6, slamMs: 7000, slamRadius: 5 },
+    hpPerWave: 0.12, atkPerWave: 0.06,
+  },
+  podiumColors: [
+    { css: "#ffd700", rgb: [255, 205, 40] }, { css: "#d8dee8", rgb: [205, 212, 224] }, { css: "#d99a5b", rgb: [205, 127, 62] },
+  ],
 
   // ---------- 3Dメニュー ----------
   // メッシュ総数の上限は400。固定設置物とカプセルの分を残し、メニュー全体は meshBudget まで
@@ -187,6 +240,7 @@ const errorSeen = {};
 let tickCount = 0;
 
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+function dist(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
 function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 function int(v, def, lo, hi) {
   return typeof v === "number" && isFinite(v) ? clamp(Math.floor(v), lo, hi) : def;
@@ -230,12 +284,13 @@ function areaAt(pos) {
   return null;
 }
 
-function burst(pos, rgb, count, size, texture) {
+function burst(pos, rgb, count, size, texture, spread) {
+  const s = spread || 0.2;
   safe("burst", function () {
     api.playParticleEffect({
       dir1: [-1, 0.2, -1], dir2: [1, 1.6, 1],
-      pos1: [pos[0] - 0.2, pos[1] - 0.2, pos[2] - 0.2],
-      pos2: [pos[0] + 0.2, pos[1] + 0.2, pos[2] + 0.2],
+      pos1: [pos[0] - s, pos[1] - 0.2, pos[2] - s],
+      pos2: [pos[0] + s, pos[1] + 0.2, pos[2] + s],
       texture: texture || "square_particle",
       minLifeTime: 0.4, maxLifeTime: 1, minEmitPower: 2, maxEmitPower: 4,
       minSize: size * 0.6, maxSize: size, manualEmitCount: count,
@@ -250,8 +305,9 @@ function burst(pos, rgb, count, size, texture) {
 // ============================================================
 // 3. メッシュ管理 (作成数を数え、削除に失敗したら再試行する)
 // ============================================================
-const MESH = {};          // entityId -> グループ名 ("fixture" / "capsule" / "menu:<playerId>")
+const MESH = {};          // entityId -> グループ名 ("fixture" / "podium:<順位>" / "capsule" / "menu:<playerId>" / "fx:<playerId>")
 const meshTrash = [];
+let meshChanged = false;
 
 function meshCount(prefix) {
   let n = 0;
@@ -263,6 +319,7 @@ function makeMesh(group, type, opts, pos, name) {
   const id = api.attemptCreateMeshEntity(type, opts, name || "");
   if (id === null || id === undefined) return null;
   MESH[id] = group;
+  meshChanged = true;
   api.setPosition(id, pos[0], pos[1], pos[2]);
   return id;
 }
@@ -272,6 +329,7 @@ function removeMesh(id) {
   try {
     api.deleteMeshEntity(id);
     delete MESH[id];
+    meshChanged = true;
   } catch (e) {
     if (meshTrash.indexOf(id) < 0) meshTrash.push(id);
   }
@@ -281,7 +339,7 @@ function removeGroup(group) {
   for (const id of Object.keys(MESH)) if (MESH[id] === group) removeMesh(id);
 }
 
-// 1秒ごと: 削除の再試行と、持ち主がいないメニューの回収
+// 1秒ごと: 削除の再試行と、持ち主がいないメニュー・必殺技演出の回収
 function sweepMeshes() {
   for (const id of meshTrash.splice(0)) removeMesh(id);
   for (const id of Object.keys(MESH)) {
@@ -289,7 +347,24 @@ function sweepMeshes() {
     if (g.indexOf("menu:") === 0) {
       const p = PL[g.slice(5)];
       if (!p || !p.menu) removeMesh(id);
+    } else if (g.indexOf("fx:") === 0) {
+      const p = PL[g.slice(3)];
+      if (!p || !p.b) removeMesh(id);
     }
+  }
+}
+
+// World Code を保存し直すと MESH が空になり、前のメッシュが残って二重になることがある。
+// 作成中の ID をロビーDBに控えておき、起動時に消してから作り直す
+function rememberMeshes() {
+  if (!meshChanged) return;
+  meshChanged = false;
+  safe("rememberMeshes", function () { api.setLobbyDbValue(CFG.save.meshKey, JSON.stringify(Object.keys(MESH))); });
+}
+function removeOldMeshes() {
+  const ids = safe("oldMeshes", function () { return JSON.parse(api.getLobbyDbValue(CFG.save.meshKey) || "[]"); });
+  for (const id of Array.isArray(ids) ? ids : []) {
+    if (!MESH[id]) safe("oldMesh", function () { api.deleteMeshEntity(id); });
   }
 }
 
@@ -321,6 +396,7 @@ function newData() {
     weaponTier: CFG.start.weaponTier, armorTier: CFG.start.armorTier,
     weaponEnchants: [], armorEnchants: [],
     mobs: [], nextUid: 1, party1: null, party2: [],
+    bestWave: 0,
   };
 }
 
@@ -329,7 +405,7 @@ function packData(d) {
   const o = Object.assign({}, d);
   o.mobs = d.mobs.map(function (m) {
     return [m.uid, m.typeId, m.lv, m.stars, m.shards, m.statPoints,
-      [m.stats.hp, m.stats.atk, m.stats.def, m.stats.spd], m.traitId, m.skillId];
+      [m.stats.hp, m.stats.atk, m.stats.def, m.stats.spd], m.traitId, m.skillId, m.xp];
   });
   return JSON.stringify(o);
 }
@@ -349,7 +425,7 @@ function unpackData(raw) {
   const s = JSON.parse(raw);
   if (!s || typeof s !== "object") throw new Error("invalid save");
   const d = newData();
-  for (const k of ["coins", "gems", "kills", "deaths", "wins", "pity", "pityEpic"]) d[k] = int(s[k], d[k], 0, 1e12);
+  for (const k of ["coins", "gems", "kills", "deaths", "wins", "pity", "pityEpic", "bestWave"]) d[k] = int(s[k], d[k], 0, 1e12);
   d.rating = int(s.rating, d.rating, 0, 1e6);
   d.weaponTier = int(s.weaponTier, d.weaponTier, 0, CFG.weapons.length - 1);
   d.armorTier = int(s.armorTier, d.armorTier, 0, CFG.armors.length - 1);
@@ -359,13 +435,15 @@ function unpackData(raw) {
   for (const a of Array.isArray(s.mobs) ? s.mobs : []) {
     if (!Array.isArray(a) || !CFG.mobs[a[1]]) continue;
     const st = Array.isArray(a[6]) ? a[6] : [];
+    const skill = a[8] === "speedboost" ? "speed" : a[8];   // 第1回のセーブデータでの名前
     const m = {
       uid: String(a[0]), typeId: a[1],
       lv: int(a[2], 1, 1, CFG.growth.maxLv), stars: int(a[3], 1, 1, CFG.growth.maxStars),
       shards: int(a[4], 0, 0, 1e6), statPoints: int(a[5], 0, 0, 1e4),
       stats: { hp: int(st[0], 0, 0, 1e4), atk: int(st[1], 0, 0, 1e4), def: int(st[2], 0, 0, 1e4), spd: int(st[3], 0, 0, 1e4) },
       traitId: CFG.traits[a[7]] ? a[7] : Object.keys(CFG.traits)[0],
-      skillId: CFG.skills[a[8]] ? a[8] : Object.keys(CFG.skills)[0],
+      skillId: CFG.skills[skill] ? skill : Object.keys(CFG.skills)[0],
+      xp: int(a[9], 0, 0, 1e9),
     };
     if (findMob(d, m.uid)) continue;
     d.mobs.push(m);
@@ -381,7 +459,9 @@ function unpackData(raw) {
 function loadPlayer(id) {
   const p = {
     d: null, canSave: true, dirtyAt: 0, area: null, mode: null, menu: null, sel: null,
-    lastAlt: 0, gachaUntil: 0, gateUntil: 0, hudSig: "",
+    lastAlt: 0, gachaUntil: 0, gateUntil: 0, hudSig: "", boardSig: "",
+    b: null,                       // 出撃中だけある戦闘状態 (startBattle)
+    solo: null, queue: 0, quitAt: 0, callUntil: 0, outSecs: 0,
   };
   let raw = null;
   try {
@@ -422,7 +502,7 @@ function savePlayer(id) {
 
 function saveAll() { for (const id in PL) if (PL[id].dirtyAt) savePlayer(id); }
 
-// 第2回の報酬処理からも使う共通関数。足りなければ false を返し、何も減らさない
+// 足りなければ false を返し、何も減らさない
 function spend(id, key, amount) {
   const d = PL[id].d;
   if (d[key] < amount) return false;
@@ -443,7 +523,7 @@ function armorItem(tier, part) {
 
 // このゲームが配る全アイテム (再配布時に古い装備を消すため)
 const MANAGED_ITEMS = {};
-MANAGED_ITEMS[CFG.menuItem] = true;
+[CFG.menuItem, CFG.battleItems.back].concat(CFG.battleItems.skill).forEach(function (n) { MANAGED_ITEMS[n] = true; });
 CFG.weapons.forEach(function (w) { MANAGED_ITEMS[w.item] = true; });
 CFG.armors.forEach(function (a, tier) {
   CFG.armorParts.forEach(function (p) { if (a.set) MANAGED_ITEMS[armorItem(tier, p[1])] = true; });
@@ -463,7 +543,8 @@ function enchantAttributes(list, displayName) {
   return attrs;
 }
 
-// 現在のティアとエンチャントどおりに武器・防具・メニュー用アイテムを配り直す
+// 現在のティアとエンチャントどおりに武器・防具を配り直す。
+// 9番目のスロットはロビーでは育成メニュー、出撃中は帰還アイテム。必殺技は出撃中だけ配る
 function givePlayerGear(id) {
   const p = PL[id];
   if (!p) return;
@@ -480,10 +561,18 @@ function givePlayerGear(id) {
       api.setItemSlot(id, part[0], armorItem(d.armorTier, part[1]), null, enchantAttributes(d.armorEnchants, a.name));
     }
   }
-  api.setItemSlot(id, CFG.slots.menu, CFG.menuItem, null, {
-    customDisplayName: "育成メニュー", customDescription: "使うと目の前に3Dメニューが開く",
-  });
-  api.setClientOptions(id, { dealingDamageMultiplier: w.dealMul, receivingDamageMultiplier: a.takeMul });
+  if (p.mode) {
+    api.setItemSlot(id, CFG.slots.menu, CFG.battleItems.back, null, {
+      customDisplayName: "ロビーへ戻る", customDescription: "右クリックでロビーに帰還する",
+    });
+  } else {
+    api.setItemSlot(id, CFG.slots.menu, CFG.menuItem, null, {
+      customDisplayName: "育成メニュー", customDescription: "使うと目の前に3Dメニューが開く",
+    });
+  }
+  if (p.b) for (let i = 0; i < p.b.party.length; i++) giveSkillItem(id, i);
+  const pas = p.b ? p.b.passive : { deal: 0, take: 0 };
+  api.setClientOptions(id, { dealingDamageMultiplier: w.dealMul * (1 + pas.deal), receivingDamageMultiplier: a.takeMul * (1 - pas.take) });
 }
 
 function gearChanged(id) {
@@ -666,7 +755,7 @@ function grantMob(id, typeId) {
   const mob = {
     uid: "m_" + d.nextUid++, typeId: typeId, lv: 1, stars: 1, shards: 0,
     statPoints: CFG.growth.startPoints, stats: { hp: 0, atk: 0, def: 0, spd: 0 },
-    traitId: pick(Object.keys(CFG.traits)), skillId: pick(Object.keys(CFG.skills)),
+    traitId: pick(Object.keys(CFG.traits)), skillId: pick(Object.keys(CFG.skills)), xp: 0,
   };
   d.mobs.push(mob);
   if (!d.party1) d.party1 = mob.uid;           // 初めてのモブは自動で編成する
@@ -675,7 +764,7 @@ function grantMob(id, typeId) {
   return { isNew: true, mob: mob };
 }
 
-// 戦闘用の最終性能。第2回のAIはこの戻り値だけを見ればよい
+// 育成を反映した戦闘用の最終性能。passive は主人への常時ボーナス
 function getMobStats(m) {
   const def = CFG.mobs[m.typeId], g = CFG.growth, t = CFG.traits[m.traitId], s = CFG.skills[m.skillId];
   const v = {};
@@ -688,8 +777,10 @@ function getMobStats(m) {
     type: def.type, name: def.name,
     hp: Math.round(v.hp), atk: Math.round(v.atk * 10) / 10, def: Math.round(v.def * 10) / 10,
     spd: Math.round(Math.min(v.spd, g.spdCap) * 100) / 100,
-    damageTakenMul: 100 / (100 + v.def),
-    lifesteal: t.lifesteal || 0, regenPerSec: t.regenPerSec || 0,
+    damageTakenMul: 100 / (100 + v.def) * (t.takenMul || 1),
+    lifesteal: t.lifesteal || 0, regenPerSec: t.regenPerSec || 0, ownerSpeed: t.ownerSpeed || 0,
+    skillMul: (t.skillMul || 1) * (1 + (m.stars - 1) * 0.05),
+    passive: { hp: Math.round(Math.min(30, v.hp / 30)), deal: Math.min(0.15, v.atk / 600), take: Math.min(0.15, v.def / 700) },
     skillId: m.skillId, skillCdMs: Math.round(s.cdMs * (t.cdMul || 1)),
   };
 }
@@ -718,6 +809,26 @@ function levelUp(id, m, times) {
   }
   sound(id, "exp_levelup");
   tell(id, mobTitle(m) + " になりました (-" + paid + "コイン / 能力値ポイント+" + done * CFG.growth.pointsPerLv + ")", COL.ok);
+}
+
+// 戦闘で得る経験値。コインでのレベルアップと同じ成長をする
+function xpNeed(lv) { return Math.round(20 + 5 * lv + 0.15 * lv * lv); }
+function giveMobXp(id, mobs, amount) {
+  for (const m of mobs) {
+    if (m.lv >= CFG.growth.maxLv) continue;
+    m.xp += amount;
+    const before = m.lv;
+    while (m.lv < CFG.growth.maxLv && m.xp >= xpNeed(m.lv)) {
+      m.xp -= xpNeed(m.lv);
+      m.lv++;
+      m.statPoints += CFG.growth.pointsPerLv;
+    }
+    if (m.lv > before) {
+      sound(id, "exp_levelup");
+      tell(id, mobTitle(m) + " に成長しました (能力値ポイント+" + (m.lv - before) * CFG.growth.pointsPerLv + " / 能力は次の出撃から反映)", COL.ok);
+    }
+  }
+  markDirty(id);
 }
 
 function shardNeed(m) {
@@ -871,7 +982,7 @@ function mythicShow(id, mobName) {
 // ============================================================
 // 9. ロビーの設置物 (ガチャマシン / NPC / 看板 / 展示台)
 // ============================================================
-const FIX = { ready: false, gacha: {}, npcGear: null, npcEnchant: null, podium: [] };
+const FIX = { ready: false, gacha: {}, gates: {}, duel: {}, npcGear: null, npcEnchant: null, podium: [], rankSig: [] };
 const LOBBY_MARK = "Block of Moonstone";   // ガチャ台の真下。このブロックの有無で建築済みかを判断する
 
 function gachaParts() {
@@ -907,7 +1018,10 @@ function createFixtures() {
   const L = CFG.areas.lobby;
   removeGroup("fixture");
   FIX.gacha = {};
+  FIX.gates = {};
+  FIX.duel = {};
   FIX.podium = [];
+  FIX.rankSig = [];
   const g = toWorld("lobby", L.gacha);
   gachaParts().forEach(function (part, i) {
     const id = makeMesh("fixture", part.type, part.opts, [g[0] + part.at[0], g[1] + part.at[1], g[2] + part.at[2]]);
@@ -937,18 +1051,25 @@ function createFixtures() {
     return id;
   };
   L.gates.forEach(function (gate, i) {
-    sign([gate.x + 0.5, 4.1, -13.9], [2.6, 0.5, 0.15], gate.color + " Concrete", (i + 1) + ". " + CFG.modes[gate.mode].name, "色の床に乗ると出撃");
+    const id = sign([gate.x + 0.5, 4.1, -13.9], [2.6, 0.5, 0.15], gate.color + " Concrete", (i + 1) + ". " + CFG.modes[gate.mode].name, "色の床に乗るか右クリックで出撃");
+    if (id === null) return;
+    FIX.gates[id] = gate.mode;
+    setInteractAll(id, "出撃する");
   });
   L.podium.forEach(function (pos, i) {
-    FIX.podium.push(sign([pos[0] - 1.6, pos[1] - 0.5, pos[2]], [0.1, 0.5, 1.4], ["Block of Gold", "Block of Iron", "Orange Baked Clay"][i], (i + 1) + "位", "集計は次回アップデートで開始", ["#ffd700", "#d8dee8", "#d99a5b"][i]));
+    FIX.podium.push(sign([pos[0] - 1.6, pos[1] - 0.5, pos[2]], [0.1, 0.5, 1.4], ["Block of Gold", "Block of Iron", "Orange Baked Clay"][i], (i + 1) + "位", "トップランカー", CFG.podiumColors[i].css));
   });
+  if (getBuilt().duel) {
+    CFG.areas.duel.signs.forEach(function (at, i) {
+      const id = makeMesh("fixture", "BloxdBlock", { blockName: ["Blue Concrete", "Purple Concrete"][i], size: [2.4, 1, 0.2] }, toWorld("duel", at));
+      if (id === null) return;
+      FIX.duel[id] = i + 1;
+      setInteractAll(id, (i + 1) + "体戦の対戦相手を探す");
+      setLabelAll(id, (i + 1) + "体戦に参加", "右クリック / !duel " + (i + 1), COL.white);
+    });
+  }
   FIX.ready = true;
-}
-
-// 第2回: 展示台の表示を差し替える。rank = 1 / 2 / 3
-function setPodiumLabel(rank, title, subtitle) {
-  const id = FIX.podium[rank - 1];
-  if (id) setLabelAll(id, rank + "位 " + title, subtitle, COL.gold);
+  refreshPodium();
 }
 
 function tryCreateFixtures() {
@@ -1192,10 +1313,10 @@ function startBuild(id, only) {
     PLANS[k](B);
     for (const op of B.ops) ops.push(op);
   }
-  if (keys.indexOf("lobby") >= 0) {
-    removeGroup("fixture");
-    FIX.ready = false;
-  }
+  // 戦闘中の人をロビーへ戻してから建てる
+  for (const other of Object.keys(PL)) if (PL[other].mode) safe("buildKick", function () { toLobby(other); });
+  if (keys.indexOf("lobby") >= 0) removeGroup("fixture");
+  FIX.ready = false;       // 看板などは建築後に作り直す
   closeMenu(id);
   BUILD = { by: id, keys: keys, ops: ops, i: 0, area: null, stall: 0, retry: 0, failed: {}, nextReport: 0.25 };
   tell(id, "建築を開始します (" + keys.length + "エリア / " + ops.length + "工程)。自動で各エリアの上空へ移動します。", COL.info);
@@ -1270,21 +1391,29 @@ function finishBuild(b, online) {
 // ============================================================
 // 11. 移動とバトルモードの接続口
 // ============================================================
-// 第2回: registerMode("ffa1", { onEnter, onLeave, onTick, onRespawn, allowDamage }) で接続する
-//   onEnter(id)                    ゲートに乗ったとき。出現位置への移動もここで行う
+// registerMode("ffa1", { ... }) で各モードの処理をつなぐ。省略した項目は何もしない
+//   partySize(id, opt) -> 1 / 2    編成の数 (省略時は CFG.modes の party)
+//   onEnter(id, opt)               ゲートやコマンドで出撃したとき。移動と startBattle() もここで行う
 //   onLeave(id)                    ロビーへ戻る / 退出するとき
 //   onTick(ms)                     毎tick
-//   onRespawn(id) -> [x, y, z]     復活位置
-//   allowDamage(attacker, victim)  true で対人ダメージ許可 (未接続の場所はすべて無効)
+//   onRespawn(id) -> [x, y, z]     復活位置 (省略時はロビー)
+//   onDeath(id, killer)            倒されたとき。killer は撃破したプレイヤーか null
+//   onRevive(id)                   復活したとき
+//   allowDamage(attacker, victim)  true で対人ダメージ許可 (それ以外の場所はすべて無効)
+//   hud(id) -> [[文字, 色], ...]   右側HUDに足す行
 const MODE_HANDLERS = {};
 function registerMode(modeKey, handler) { MODE_HANDLERS[modeKey] = handler; }
 
 function playerMode(id) { return PL[id] && PL[id].mode ? MODE_HANDLERS[PL[id].mode] : null; }
 
-function leaveMode(id) {
-  const h = playerMode(id);
+// quitting = true はゲームからの退出。本人の持ち物や設定には触らない
+function leaveMode(id, quitting) {
+  const p = PL[id], h = playerMode(id);
+  if (!p || !p.mode) return;
   if (h && h.onLeave) safe("onLeave", function () { h.onLeave(id); });
-  if (PL[id]) PL[id].mode = null;
+  p.mode = null;
+  endBattle(id, quitting);
+  if (!quitting) safe("gear", function () { givePlayerGear(id); });
 }
 
 function toLobby(id) {
@@ -1292,30 +1421,54 @@ function toLobby(id) {
   closeMenu(id);
   const L = CFG.areas.lobby;
   const s = toWorld("lobby", L.spawn);
-  api.setPosition(id, s[0], s[1], s[2]);
+  if (api.isAlive(id)) {
+    api.setPosition(id, s[0], s[1], s[2]);
+    healFull(id);
+  } else {
+    api.forceRespawn(id, s);
+  }
   api.setCameraDirection(id, L.look);
 }
 
-function enterMode(id, modeKey) {
-  const mode = CFG.modes[modeKey], h = MODE_HANDLERS[modeKey];
+function enterMode(id, modeKey, opt) {
+  const p = PL[id], mode = CFG.modes[modeKey], h = MODE_HANDLERS[modeKey];
+  if (BUILD) return tell(id, "建築中は出撃できません。", COL.bad);
+  if (p.mode) return tell(id, "先に !lobby でロビーへ戻ってください。", COL.bad);
   if (!getBuilt()[mode.area]) return tell(id, mode.name + " はまだ建築されていません。", COL.bad);
-  closeMenu(id);
-  if (h) {
-    if (getParty(id, mode.party).length < mode.party) {
-      return tell(id, "相棒モブを" + mode.party + "体編成してください (!menu)", COL.bad);
-    }
-    PL[id].mode = modeKey;
-    return safe("onEnter", function () { h.onEnter(id); });
+  if (!h || !api.isAlive(id)) return;
+  const count = h.partySize ? h.partySize(id, opt) : mode.party;
+  if (!getParty(id, count).length) {
+    return tell(id, count + "体用のパーティに相棒がいません。!menu の「パーティ編成」で" + count + "体用に入れてください。", COL.bad);
   }
-  const e = toWorld(mode.area, CFG.areas[mode.area].entry);
-  api.setPosition(id, e[0], e[1], e[2]);
-  tell(id, mode.name + ": バトルは次回アップデートで開放します。今は下見ができます (!lobby で戻る)", COL.info);
+  closeMenu(id);
+  p.mode = modeKey;
+  p.quitAt = 0;
+  const ok = safe("onEnter", function () {
+    h.onEnter(id, opt);
+    return true;
+  });
+  if (!ok) toLobby(id);   // 途中で失敗したまま取り残さない
+  updateHud(id);
 }
 
 function gateAt(x, y, z) {
   const L = CFG.areas.lobby, o = L.origin;
   if (Math.abs(y - o[1]) > 1 || z < o[2] + L.gatePadZ[0] || z > o[2] + L.gatePadZ[1]) return null;
   return L.gates.find(function (g) { return Math.abs(x - (o[0] + g.x)) <= 1; }) || null;
+}
+
+// 右クリックされたブロックが出撃ゲートの一部かどうか
+function gateWallAt(x, y, z) {
+  const L = CFG.areas.lobby, o = L.origin;
+  if (typeof x !== "number" || y < o[1] || y > o[1] + 5 || z < o[2] - 15 || z > o[2] + L.gatePadZ[1]) return null;
+  return L.gates.find(function (g) { return Math.abs(x - (o[0] + g.x)) <= 2; }) || null;
+}
+
+function useGate(id, modeKey) {
+  const p = PL[id];
+  if (api.now() < p.gateUntil) return;
+  p.gateUntil = api.now() + 1500;
+  enterMode(id, modeKey);
 }
 
 // ============================================================
@@ -1398,7 +1551,7 @@ const PAGES = {
   level: function (p, m) {
     const max = m.lv >= CFG.growth.maxLv;
     return {
-      title: "レベルアップ", note: max ? "最大レベルです" : "次のLvまで " + levelCost(m.lv) + "コイン (所持 " + p.d.coins + ")",
+      title: "レベルアップ", note: max ? "最大レベルです" : "次のLvまで " + levelCost(m.lv) + "コイン (所持 " + p.d.coins + ") / 経験値 " + m.xp + "/" + xpNeed(m.lv),
       items: [
         { label: "Lv +1", run: function (id) { levelUp(id, m, 1); } },
         { label: "Lv +10", run: function (id) { levelUp(id, m, 10); } },
@@ -1467,6 +1620,7 @@ function chooseFacing(pos, dir) {
 function openMenu(id) {
   const p = PL[id];
   if (!p || (BUILD && BUILD.by === id)) return;
+  if (p.b) return tell(id, "出撃中は育成メニューを開けません。!lobby で戻ってから使ってください。", COL.bad);
   closeMenu(id);
   const pos = api.getPosition(id);
   const f = chooseFacing(pos, api.getPlayerFacingInfo(id).dir);
@@ -1647,15 +1801,20 @@ function updateHud(id) {
     return getParty(id, count).map(mobTitle).join("\n      ") || "未編成";
   };
   const where = p.mode ? CFG.modes[p.mode].name : p.area ? CFG.areas[p.area].name : "フィールド";
-  const lines = [
+  const h = playerMode(id);
+  const extra = (h && h.hud && safe("hudLines", function () { return h.hud(id); })) || [];
+  const lines = p.b ? [
+    [where, COL.gold],
+    ["コイン " + d.coins + "  ガチャ石 " + d.gems, COL.white],
+    ["武器T" + d.weaponTier + "  防具T" + d.armorTier, "#ffb066"],
+  ].concat(battleHudLines(p), extra) : [
     ["MOB PARTNER PVP", COL.gold],
     ["コイン " + d.coins + "  ガチャ石 " + d.gems, COL.white],
     ["武器 " + CFG.weapons[d.weaponTier].name + " (T" + d.weaponTier + ")", "#ffb066"],
     ["防具 " + CFG.armors[d.armorTier].name + " (T" + d.armorTier + ")", "#9fd8ff"],
     ["1体用 " + names(1), COL.ok],
     ["2体用 " + names(2), COL.ok],
-    ["現在地 " + where, COL.dim],
-  ];
+  ].concat(extra, [["現在地 " + where, COL.dim]]);
   const sig = JSON.stringify(lines);
   if (sig === p.hudSig) return;
   safe("hud", function () {
@@ -1666,12 +1825,34 @@ function updateHud(id) {
   });
 }
 
+// プレイヤー一覧 (リーダーボード)
+const BOARD_COLUMNS = {
+  name: { displayName: "名前", sortPriority: 0 },
+  mode: { displayName: "モード", sortPriority: 1 },
+  rating: { displayName: "レート", sortPriority: 2 },
+  kills: { displayName: "キル", sortPriority: 3 },
+  wins: { displayName: "勝利", sortPriority: 4 },
+  coins: { displayName: "コイン", sortPriority: 5 },
+};
+const MODE_SHORT = { ffa1: "FFA 1体", ffa2: "FFA 2体", duel: "1vs1", solo: "ソロ" };
+function updateBoard(id) {
+  const p = PL[id], d = p.d;
+  const v = { mode: MODE_SHORT[p.mode] || "ロビー", rating: d.rating, kills: d.kills, wins: d.wins, coins: d.coins };
+  const sig = JSON.stringify(v);
+  if (sig === p.boardSig) return;
+  safe("board", function () {
+    api.setTargetedPlayerSettingForEveryone(id, "lobbyLeaderboardValues", v, true);
+    p.boardSig = sig;
+  });
+}
+
 // ============================================================
 // 14. チャットコマンド
 // ============================================================
 const COMMANDS = {
   help: function (id) {
-    tell(id, "!menu 育成メニュー / !close 閉じる / !gacha 1回 / !gacha10 10連 / !gear 装備強化 / !enchant エンチャント / !lobby ロビーへ", COL.info);
+    tell(id, "!play 1 / 2 / duel / solo 出撃 / !duel 1 または 2 / !solo 1 または 2 / !lobby 帰還 / !rank 順位", COL.info);
+    tell(id, "!menu 育成メニュー / !close 閉じる / !gacha 1回 / !gacha10 10連 / !gear 装備強化 / !enchant エンチャント", COL.info);
     if (isAdmin(id)) tell(id, "管理者: !buildworld [エリア名] / !addcoins 数 / !addgems 数", COL.dim);
   },
   menu: function (id) { openMenu(id); },
@@ -1684,7 +1865,29 @@ const COMMANDS = {
     if (!getBuilt().lobby) return tell(id, "ロビーはまだ建築されていません。", COL.bad);
     toLobby(id);
   },
+  play: function (id, arg, opt) {
+    const key = { 1: "ffa1", 2: "ffa2", duel: "duel", solo: "solo" }[(arg || "").toLowerCase()];
+    if (!key) return tell(id, "!play 1 (1体FFA) / !play 2 (2体FFA) / !play duel / !play solo", COL.info);
+    enterMode(id, key, partyArg(opt));
+  },
+  duel: function (id, arg) {
+    const n = partyArg(arg);
+    if (PL[id].mode === "duel" && !PL[id].b) {
+      if (n) joinQueue(id, n);
+      else tell(id, "!duel 1 (1体戦) または !duel 2 (2体戦)", COL.info);
+      return;
+    }
+    enterMode(id, "duel", n);
+  },
+  solo: function (id, arg) { enterMode(id, "solo", partyArg(arg)); },
+  rank: function (id) {
+    const list = (getRank() || []).slice(0, 10);
+    tell(id, "--- ランキング (レート順、同点はキル数順) ---\n" + (list.map(function (e, i) {
+      return (i + 1) + "位 " + e.n + "  レート " + e.r + " / キル " + e.k;
+    }).join("\n") || "まだ記録がありません"), COL.gold);
+  },
 };
+function partyArg(v) { return v === "1" ? 1 : v === "2" ? 2 : 0; }
 const ADMIN_COMMANDS = {
   buildworld: function (id, arg) { startBuild(id, arg); },
   addcoins: function (id, arg) { grantTest(id, arg, addCoins, "コイン"); },
@@ -1711,7 +1914,7 @@ function handleChat(id, text) {
   const parts = msg.slice(1).split(/\s+/);
   const name = parts[0].toLowerCase();
   if (Object.prototype.hasOwnProperty.call(COMMANDS, name)) {
-    COMMANDS[name](id, parts[1]);
+    COMMANDS[name](id, parts[1], parts[2]);
     return true;
   }
   if (Object.prototype.hasOwnProperty.call(ADMIN_COMMANDS, name)) {
@@ -1723,7 +1926,1104 @@ function handleChat(id, text) {
 }
 
 // ============================================================
-// 15. コールバック
+// 15. 召喚モブと戦闘状態
+// ============================================================
+// 相棒 (ally) と敵モブ (foe) を同じ表で管理する。移動は本家AIに任せ、
+// 攻撃は strike() だけが行う。こうすると全種が同じ条件で戦え、主人や味方に当たることもない
+const UNITS = {};         // mobId -> { id, kind, owner, name, atk, takenMul, reach, ... }
+const mobTrash = [];
+const MOB_MARK = "mpp";   // metaInfo に付ける目印。コード再読み込み後の残りモブを見分ける
+let striking = false;     // strike() 実行中だけ true
+let spawning = false;     // spawnUnit() 実行中だけ true
+let aiCursor = 0;
+
+function setFocus(id, target) {
+  const b = PL[id] && PL[id].b;
+  if (!b) return;
+  b.focus = target;
+  b.focusAt = api.now();
+}
+
+// 被弾の記録。by = 攻撃したプレイヤー (敵モブなら null)、source = 相棒が狙い返す相手
+function noteHit(id, by, source) {
+  const b = PL[id] && PL[id].b;
+  if (!b) return;
+  if (by) {
+    b.hitBy = by;
+    b.hitAt = api.now();
+  }
+  setFocus(id, source);
+}
+
+function removeUnit(id) {
+  delete UNITS[id];
+  try {
+    api.despawnMob(id);
+  } catch (e) {
+    if (mobTrash.indexOf(id) < 0) mobTrash.push(id);
+  }
+}
+
+function removeUnitsOf(owner, kind) {
+  for (const id of Object.keys(UNITS)) {
+    if (UNITS[id].owner === owner && (!kind || UNITS[id].kind === kind)) removeUnit(id);
+  }
+  const b = PL[owner] && PL[owner].b;
+  if (b && kind !== "foe") for (const s of b.party) s.eid = null;
+}
+
+// 管理表にないのに目印が付いたモブ (再読み込み前の残りなど) を消す
+function removeStrayMobs() {
+  for (const id of mobTrash.splice(0)) removeUnit(id);
+  for (const id of api.getMobIds()) {
+    if (UNITS[id]) continue;
+    if (safe("mobMark", function () { return api.getMobSetting(id, "metaInfo"); }) === MOB_MARK) removeUnit(id);
+  }
+}
+
+// 倒された / 消えたときの処理。何度呼ばれても1回だけ働く
+function unitLost(id) {
+  const u = UNITS[id];
+  if (!u) return;
+  delete UNITS[id];
+  const p = PL[u.owner];
+  if (!p || !p.b) return;
+  if (u.kind === "foe") return soloKill(u.owner, u);
+  const slot = p.b.party.find(function (s) { return s.eid === id; });
+  if (!slot) return;
+  slot.eid = null;
+  slot.downUntil = api.now() + CFG.battle.downMs;
+  sound(u.owner, "horrorAccent1");
+  tell(u.owner, u.name + " が倒れました。" + CFG.battle.downMs / 1000 + "秒後に復帰します。", COL.bad);
+}
+
+// settings は setMobSetting にそのまま渡す。生成できなければ null
+function spawnUnit(type, pos, unit, settings, label, color) {
+  spawning = true;
+  const id = safe("spawnMob", function () {
+    return api.attemptSpawnMob(type, pos[0], pos[1], pos[2], { name: label, playSoundOnSpawn: false });
+  });
+  spawning = false;
+  if (id === null || id === undefined) return null;
+  const B = CFG.battle, now = api.now();
+  const u = Object.assign({
+    id: id, pos: pos, reach: B.rangedReach[type] || B.reach, nextAtk: now + 600, ai: "", aiAt: 0,
+    hurtAt: now, slowUntil: 0, speed: 1,
+  }, unit);
+  UNITS[id] = u;
+  const all = Object.assign({
+    metaInfo: MOB_MARK, maxHealth: u.hp, initialHealth: u.hp,
+    baseRunningSpeed: B.runSpeed, runningSpeedMultiplier: u.speed,
+    hostilityRadius: 0, territoryRadius: 0, runAwayRadius: 0, chaseRadius: 40,
+    minFollowingRadius: 2.5, maxFollowingRadius: B.followDist,
+    onDeathItemDrops: [], onDeathAura: 0, tameInfo: null, isRideable: false,
+    isReceivingDamageCooldownGlobal: false, knockbackReceivedMultiplier: 0.6,
+  }, settings);
+  for (const k in all) safe("mobSetting " + k, function () { api.setMobSetting(id, k, all[k]); });
+  safe("mobHealth", function () { api.setHealth(id, u.hp, undefined, true); });
+  safe("mobTag", function () {
+    const pvp = u.kind === "ally" && PL[u.owner].mode !== "solo";
+    api.setTargetedPlayerSettingForEveryone(id, "canAttack", pvp, true);
+    // 自分の相棒は照準をさえぎらない。ソロの敵は本人だけが攻撃できる
+    api.setOtherEntitySetting(u.owner, id, "canAttack", u.kind === "foe");
+    api.setTargetedPlayerSettingForEveryone(id, "nameTagInfo", {
+      backgroundColor: "rgba(15, 18, 30, 0.7)",
+      content: [{ str: label, style: { color: color, fontSize: "15px" } }],
+      healthbar: { display: "always" },
+    }, true);
+  });
+  return u;
+}
+
+// 主人のそばの空いている場所。side = 1 / -1 で左右に振り分ける
+function besidePos(pos, side) {
+  const spots = [[1.6 * side, 0.6], [-1.6 * side, 0.6], [0, 1.8], [0, -1.8]];
+  for (const s of spots) {
+    const x = pos[0] + s[0], z = pos[2] + s[1];
+    const free = [0, 1].every(function (h) { return !api.getBlockSolidity(Math.floor(x), Math.floor(pos[1] + 0.1) + h, Math.floor(z)); });
+    if (free) return [x, pos[1] + 0.1, z];
+  }
+  return [pos[0], pos[1] + 0.1, pos[2]];
+}
+
+function summonAlly(id, i) {
+  const p = PL[id], s = p.b.party[i], def = CFG.mobs[s.mob.typeId];
+  const label = "[" + api.getEntityName(id) + "] " + def.name + " Lv." + s.mob.lv + " ★" + s.mob.stars;
+  const pos = besidePos(p.b.pos, i ? -1 : 1);
+  const u = spawnUnit(def.type, pos, {
+    kind: "ally", owner: id, side: i ? -1 : 1, name: def.name,
+    hp: s.stats.hp, atk: s.stats.atk, takenMul: s.stats.damageTakenMul, lifesteal: s.stats.lifesteal, speed: s.stats.spd,
+  }, null, label, CFG.gacha.rarities[def.rarity].color);
+  if (!u) {
+    s.downUntil = api.now() + 2000;    // モブ数の上限など。少し待って再試行
+    return;
+  }
+  s.eid = u.id;
+  burst([pos[0], pos[1] + 0.8, pos[2]], CFG.gacha.rarities[def.rarity].rgb, 24, 0.3);
+}
+
+function healFull(id) {
+  safe("healFull", function () {
+    api.setHealth(id, Math.max(api.getHealth(id), api.getClientOption(id, "maxHealth") || 100));
+  });
+}
+function heal(lifeformId, amount) {
+  safe("heal", function () { api.applyHealthChange(lifeformId, Math.max(1, Math.round(amount))); });
+}
+
+// 出撃開始。count = 1 (party1) / 2 (party2)。先に本人を戦闘場へ移動させてから呼ぶ
+function startBattle(id, count) {
+  const p = PL[id], now = api.now();
+  closeMenu(id);
+  const party = getParty(id, count).map(function (m) {
+    return { mob: m, stats: getMobStats(m), eid: null, downUntil: now + 300, cdUntil: 0, bar: 1 };
+  });
+  const passive = { hp: 0, deal: 0, take: 0 };
+  for (const s of party) for (const k in passive) passive[k] += s.stats.passive[k];
+  p.b = {
+    count: count, party: party, passive: passive, pos: api.getPosition(id),
+    speedLevel: Math.max.apply(null, [0].concat(party.map(function (s) { return s.stats.ownerSpeed; }))),
+    dead: false, deadAt: 0, safeUntil: now + CFG.battle.protectMs, streak: 0,
+    hitBy: null, hitAt: 0, focus: null, focusAt: 0, swiftAt: 0, boostUntil: 0, regenAt: now + 3000,
+  };
+  safe("battleOptions", function () { api.setClientOptions(id, { maxHealth: 100 + passive.hp, initialHealth: 100 + passive.hp }); });
+  safe("gear", function () { givePlayerGear(id); });
+  safe("slot", function () { api.setSelectedInventorySlotI(id, CFG.slots.weapon); });
+  healFull(id);
+  updateHud(id);
+}
+
+const BATTLE_EFFECTS = ["Speed", "Jump Boost", "Damage", "Slowness"];
+function endBattle(id, quitting) {
+  const p = PL[id];
+  if (!p || !p.b) return;
+  removeUnitsOf(id);
+  removeGroup("fx:" + id);
+  p.b = null;
+  if (quitting) return;
+  for (const e of BATTLE_EFFECTS) safe("removeEffect", function () { api.removeEffect(id, e); });
+  safe("battleOptions", function () {
+    api.setClientOptionToDefault(id, "maxHealth");
+    api.setClientOptionToDefault(id, "initialHealth");
+  });
+}
+
+// 撃破コールバックと isAlive の監視の両方から呼ばれる。先に来た方だけが働く
+function playerDown(id, killer) {
+  const p = PL[id];
+  if (!p || !p.b || p.b.dead) return;
+  const b = p.b, now = api.now();
+  b.dead = true;
+  b.deadAt = now;
+  if ((!killer || killer === id) && now - b.hitAt < CFG.battle.creditMs) killer = b.hitBy;
+  if (!killer || killer === id || !PL[killer] || !PL[killer].b || PL[killer].mode !== p.mode) killer = null;
+  removeUnitsOf(id);
+  removeGroup("fx:" + id);
+  const h = playerMode(id);
+  if (h && h.onDeath) safe("onDeath", function () { h.onDeath(id, killer); });
+}
+
+function playerUp(id) {
+  const p = PL[id], b = p.b, now = api.now();
+  b.dead = false;
+  b.pos = api.getPosition(id);
+  b.hitBy = null;
+  b.safeUntil = now + CFG.battle.protectMs;
+  b.swiftAt = 0;
+  for (const s of b.party) s.downUntil = now + 300;
+  safe("gear", function () { givePlayerGear(id); });
+  healFull(id);
+  const h = playerMode(id);
+  if (h && h.onRevive) safe("onRevive", function () { h.onRevive(id); });
+}
+
+// 攻撃対象の一覧: { id, pos, isPlayer }
+function hostilesOf(id) {
+  const out = [], p = PL[id];
+  if (!p || !p.b) return out;
+  const okOwner = {};
+  if (p.mode !== "solo") {
+    for (const q in PL) {
+      if (q === id || !PL[q].b || PL[q].b.dead || !mayHurt(id, q)) continue;
+      okOwner[q] = true;
+      out.push({ id: q, pos: PL[q].b.pos, isPlayer: true });
+    }
+  }
+  for (const k in UNITS) {
+    const u = UNITS[k];
+    if (u.kind === "foe" ? u.owner === id : okOwner[u.owner]) out.push({ id: k, pos: u.pos, isPlayer: false });
+  }
+  return out;
+}
+
+// 一覧を作ったあとに、別の攻撃で倒れた相手を除く
+function stillThere(t) {
+  return t.isPlayer ? !!(PL[t.id] && PL[t.id].b && !PL[t.id].b.dead) : !!UNITS[t.id];
+}
+
+function pickTarget(list, from, center, range, focus) {
+  let best = null, bestScore = Infinity;
+  for (const t of list) {
+    if (dist(t.pos, center) > range || !stillThere(t)) continue;
+    const score = dist(t.pos, from) + (t.isPlayer ? 0 : 1.5) - (t.id === focus ? 8 : 0);
+    if (score < bestScore) { best = t; bestScore = score; }
+  }
+  return best;
+}
+
+function setAi(u, state, targetId, now) {
+  const key = state + ":" + targetId;
+  if (u.ai === key && now - u.aiAt < 2500) return;
+  safe("setMobAi", function () {
+    api.setMobAiState(u.id, state, { targetId: targetId }, { hold: true });
+    u.ai = key;
+    u.aiAt = now;
+  });
+}
+
+function clearLine(a, b) {
+  const d = dist(a, b), n = Math.ceil(d / 0.7);
+  for (let i = 1; i < n; i++) {
+    const t = i / n;
+    if (api.getBlockSolidity(Math.floor(a[0] + (b[0] - a[0]) * t), Math.floor(a[1] + 1.2 + (b[1] - a[1]) * t), Math.floor(a[2] + (b[2] - a[2]) * t))) return false;
+  }
+  return true;
+}
+
+function pvpDamage(atk) { return CFG.battle.pvpCap * atk / (atk + CFG.battle.pvpHalf); }
+
+// 召喚モブの一撃。戻り値はダメージが通ったかどうか
+function strike(u, t, damage) {
+  const d = dist(u.pos, t.pos) || 1;
+  const dir = [0, 1, 2].map(function (i) { return (t.pos[i] - u.pos[i]) / d; });
+  striking = true;
+  const hit = safe("strike", function () {
+    return api.applyMeleeHit(u.id, t.id, dir, null, {
+      damage: Math.max(1, Math.round(damage)), horizontalKbMultiplier: 0.5, verticalKbMultiplier: 0.5,
+    });
+  });
+  striking = false;
+  if (hit && t.isPlayer) noteHit(t.id, u.kind === "ally" ? u.owner : null, u.id);
+  return !!hit;
+}
+
+function tryAttack(u, t, now) {
+  if (now < u.nextAtk || now < u.slowUntil) return;
+  const flat = Math.hypot(t.pos[0] - u.pos[0], t.pos[2] - u.pos[2]);
+  if (flat > u.reach || Math.abs(t.pos[1] - u.pos[1]) > 3) return;
+  const ranged = u.reach > 4;
+  if (ranged && !clearLine(u.pos, t.pos)) return;
+  u.nextAtk = now + CFG.battle.attackMs;
+  if (ranged) {
+    for (let i = 1; i <= 4; i++) {
+      const k = i / 5;
+      burst([u.pos[0] + (t.pos[0] - u.pos[0]) * k, u.pos[1] + 1.3 + (t.pos[1] - u.pos[1]) * k, u.pos[2] + (t.pos[2] - u.pos[2]) * k], [230, 230, 230], 3, 0.2, "arrow");
+    }
+  }
+  const ally = u.kind === "ally";
+  const damage = t.isPlayer ? (ally ? pvpDamage(u.atk) : u.atk) : u.atk * (ally ? CFG.battle.pveMul : 1);
+  if (strike(u, t, damage) && u.lifesteal) heal(u.owner, Math.min(6, damage * u.lifesteal));
+}
+
+function warpUnit(u, pos) {
+  api.setPosition(u.id, pos[0], pos[1], pos[2]);
+  u.pos = pos;
+  u.ai = "";
+}
+
+function stepAlly(u, b, list, now) {
+  const B = CFG.battle, d = dist(u.pos, b.pos);
+  if (d > B.warpDist) warpUnit(u, besidePos(b.pos, u.side));
+  const t = d > B.followDist ? null : pickTarget(list, u.pos, b.pos, B.seek, now - b.focusAt < B.focusMs ? b.focus : null);
+  if (!t) return setAi(u, "following", u.owner, now);
+  setAi(u, "chasing", t.id, now);
+  tryAttack(u, t, now);
+}
+
+function stepFoe(u, b, now) {
+  // 落下や引っかかりでウェーブが終わらなくなるのを防ぐ
+  if (areaAt(u.pos) !== "solo" || u.pos[1] < CFG.areas.solo.origin[1] - 2 || now - u.hurtAt > 25000) {
+    warpUnit(u, soloSpawnPos(b.pos, now - u.hurtAt > 25000 ? 4 : 7));
+    u.hurtAt = now;
+  }
+  const list = [{ id: u.owner, pos: b.pos, isPlayer: true }];
+  for (const s of b.party) if (s.eid && UNITS[s.eid]) list.push({ id: s.eid, pos: UNITS[s.eid].pos, isPlayer: false });
+  const t = pickTarget(list, u.pos, u.pos, 99, null);
+  setAi(u, "chasing", t.id, now);
+  if (u.boss && now > u.slamAt && dist(u.pos, b.pos) < CFG.solo.boss.slamRadius + 1) bossSlam(u, now);
+  tryAttack(u, t, now);
+}
+
+function stepUnit(id, cache, now) {
+  const u = UNITS[id];
+  if (!u) return;
+  const pos = safe("unitPos", function () { return api.isAlive(id) ? api.getPosition(id) : null; });
+  if (!pos) return unitLost(id);
+  u.pos = pos;
+  const b = PL[u.owner] && PL[u.owner].b;
+  if (!b || b.dead) return removeUnit(id);     // 主人がいない相棒は残さない
+  if (u.slowUntil && now >= u.slowUntil) {
+    u.slowUntil = 0;
+    safe("mobSpeed", function () { api.setMobSetting(id, "runningSpeedMultiplier", u.speed); });
+  }
+  if (u.kind === "foe") return stepFoe(u, b, now);
+  if (!cache[u.owner]) cache[u.owner] = hostilesOf(u.owner);
+  stepAlly(u, b, cache[u.owner], now);
+}
+
+// 出撃中の本人の処理: 再召喚、特性の常時効果、必殺技ゲージ
+function stepPlayer(id, now) {
+  const b = PL[id].b;
+  b.party.forEach(function (s, i) {
+    if (!s.eid && now >= s.downUntil) summonAlly(id, i);
+    const total = s.stats.skillCdMs;
+    const bar = s.cdUntil > now ? Math.floor((1 - (s.cdUntil - now) / total) * 4) / 4 : 1;
+    if (bar !== s.bar) {
+      s.bar = bar;
+      giveSkillItem(id, i);
+      if (bar === 1) sound(id, "beep");
+    }
+  });
+  if (b.speedLevel && now >= b.swiftAt && now >= b.boostUntil) {   // 俊足: 切れる前に掛け直す
+    b.swiftAt = now + 5000;
+    safe("swift", function () { api.applyEffect(id, "Speed", 7000, { inbuiltLevel: b.speedLevel }); });
+  }
+  if (now >= b.regenAt) {                                          // 再生: 3秒ごと
+    b.regenAt = now + 3000;
+    for (const s of b.party) {
+      if (!s.stats.regenPerSec) continue;
+      heal(id, 100 * s.stats.regenPerSec * 3);
+      if (s.eid) heal(s.eid, s.stats.hp * s.stats.regenPerSec * 3);
+    }
+  }
+}
+
+function battleTick() {
+  const now = api.now();
+  for (const id of Object.keys(PL)) {
+    if (!PL[id].b) continue;
+    safe("stepPlayer", function () {
+      const b = PL[id].b, alive = api.isAlive(id);
+      if (!alive) return playerDown(id, null);
+      if (b.dead) {
+        if (now - b.deadAt > 500) playerUp(id);
+        return;
+      }
+      b.pos = api.getPosition(id);
+      stepPlayer(id, now);
+    });
+  }
+  // 時間切れになりそうなら中断し、次回は続きのモブから始める
+  const ids = Object.keys(UNITS), cache = {};
+  for (let n = 0; n < ids.length; n++) {
+    const i = (aiCursor + n) % ids.length;
+    if (api.isNearInterrupt()) {
+      aiCursor = i;
+      return;
+    }
+    safe("stepUnit", function () { stepUnit(ids[i], cache, now); });
+  }
+  aiCursor = 0;
+}
+
+function battleHudLines(p) {
+  const now = api.now(), lines = [];
+  p.b.party.forEach(function (s, i) {
+    const hp = s.eid ? "HP " + Math.max(0, Math.ceil(safe("hudHp", function () { return api.getHealth(s.eid); }) || 0)) + "/" + s.stats.hp
+      : p.b.dead ? "待機" : "復帰まで " + Math.max(0, Math.ceil((s.downUntil - now) / 1000)) + "秒";
+    lines.push([mobTitle(s.mob) + "  " + hp, s.eid ? COL.ok : COL.bad]);
+    const left = Math.ceil((s.cdUntil - now) / 1000);
+    lines.push(["  必殺技" + (i + 1) + " " + CFG.skills[s.mob.skillId].name + ": " + (left > 0 ? "あと" + left + "秒" : "使用可能"), left > 0 ? COL.dim : COL.gold]);
+  });
+  return lines;
+}
+
+// 報酬をまとめて渡す。r = { coins, gems, xp }
+function giveReward(id, r, label) {
+  const p = PL[id];
+  if (!p) return;
+  if (r.coins) addCoins(id, r.coins);
+  if (r.gems) addGems(id, r.gems);
+  if (r.xp && p.b) giveMobXp(id, p.b.party.map(function (s) { return s.mob; }), r.xp);
+  if (!label) return;
+  sound(id, "coinsDrop");
+  tell(id, label + ": +" + r.coins + "コイン" + (r.gems ? " / +" + r.gems + "ガチャ石" : ""), COL.gold);
+}
+
+function bigText(id, text, ms, color) {
+  safe("bigText", function () { api.queueMiddleTextUpper(id, [{ str: text, style: { color: color || COL.gold } }], ms); });
+}
+
+// ============================================================
+// 16. サポート必殺技
+// ============================================================
+function giveSkillItem(id, i) {
+  const s = PL[id].b.party[i], sk = CFG.skills[s.mob.skillId];
+  safe("skillItem", function () {
+    api.setItemSlot(id, CFG.slots.skill[i], CFG.battleItems.skill[i], null, {
+      customDisplayName: "必殺技" + (i + 1) + ": " + sk.name, customDescription: CFG.mobs[s.mob.typeId].name + " / " + sk.desc,
+      customAttributes: { bar: { fraction: s.bar, colour: s.bar < 1 ? "#ff9d4a" : "#7cfc9a" } },
+    });
+  });
+}
+
+function skillDamage(stats, sk, isPlayer) {
+  const atk = isPlayer ? pvpDamage(stats.atk) : stats.atk * CFG.battle.pveMul;
+  return Math.max(1, Math.round((sk.power + atk * sk.scale) * stats.skillMul));
+}
+
+function skillHit(id, t, s, sk) {
+  if (!stillThere(t)) return false;
+  return safe("skillHit", function () {
+    return api.attemptApplyDamage({
+      eId: id, hitEId: t.id, attemptedDmgAmt: skillDamage(s.stats, sk, t.isPlayer), withItem: CFG.battleItems.skill[0],
+      horizontalKbMultiplier: 0, verticalKbMultiplier: 0, ignoreOtherEntitySettingCanAttack: true, damageCause: "Effect",
+    });
+  });
+}
+
+function hostilesNear(id, center, radius) {
+  return hostilesOf(id).filter(function (t) { return dist(t.pos, center) <= radius; });
+}
+
+function slowDown(t, ms, level) {
+  safe("slow", function () { api.applyEffect(t.id, "Slowness", ms, { inbuiltLevel: level }); });
+  const u = UNITS[t.id];
+  if (!u) return;
+  u.slowUntil = api.now() + ms;
+  safe("mobSpeed", function () { api.setMobSetting(t.id, "runningSpeedMultiplier", u.speed * 0.35); });
+}
+
+function soundAt(pos, name, rate) {
+  safe("soundAt", function () { api.broadcastSound(name, 0.8, rate || 1, { playerIdOrPos: pos, maxHearDist: 24 }); });
+}
+
+// 視線の先で落雷する地点: 照準に近い敵がいればその足元、いなければ最初のブロックか最大距離
+function thunderPoint(id, range) {
+  const pos = api.getPosition(id), dir = api.getPlayerFacingInfo(id).dir;
+  const eye = [pos[0], pos[1] + 1.5, pos[2]];
+  let best = null, bestOff = 1.6;
+  for (const t of hostilesNear(id, pos, range + 1)) {
+    const v = [t.pos[0] - eye[0], t.pos[1] + 0.9 - eye[1], t.pos[2] - eye[2]];
+    const along = v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2];
+    if (along <= 0 || along > range) continue;
+    const off = Math.hypot(v[0] - dir[0] * along, v[1] - dir[1] * along, v[2] - dir[2] * along);
+    if (off < bestOff && clearLine(pos, t.pos)) { best = t; bestOff = off; }
+  }
+  if (best) return best.pos.slice();
+  let last = eye;
+  for (let d = 0.5; d <= range; d += 0.5) {
+    const q = [eye[0] + dir[0] * d, eye[1] + dir[1] * d, eye[2] + dir[2] * d];
+    if (api.getBlockSolidity(Math.floor(q[0]), Math.floor(q[1]), Math.floor(q[2]))) break;
+    last = q;
+  }
+  let y = Math.floor(last[1]);
+  for (let i = 0; i < 8 && !api.getBlockSolidity(Math.floor(last[0]), y - 1, Math.floor(last[2])); i++) y--;
+  return [last[0], y, last[2]];
+}
+
+// 引数: id, 編成スロット s, 必殺技の設定 sk, 自分の位置 pos
+const SKILL_FX = {
+  shockwave: function (id, s, sk, pos) {
+    burst([pos[0], pos[1] + 0.5, pos[2]], [255, 230, 170], 70, 0.5, "generic_2", 2.5);
+    soundAt(pos, "cannonFire1");
+    for (const t of hostilesNear(id, pos, sk.radius)) {
+      skillHit(id, t, s, sk);
+      if (!stillThere(t)) continue;
+      const d = Math.hypot(t.pos[0] - pos[0], t.pos[2] - pos[2]) || 1;
+      safe("push", function () {
+        api.applyImpulse(t.id, (t.pos[0] - pos[0]) / d * sk.push, sk.push * 0.55, (t.pos[2] - pos[2]) / d * sk.push);
+      });
+    }
+  },
+  freeze: function (id, s, sk, pos) {
+    burst([pos[0], pos[1] + 0.6, pos[2]], [170, 225, 255], 80, 0.4, "snowflake", 4);
+    soundAt(pos, "glass1", 0.8);
+    for (const t of hostilesNear(id, pos, sk.radius)) {
+      skillHit(id, t, s, sk);
+      if (stillThere(t)) slowDown(t, sk.durationMs, sk.level);
+    }
+  },
+  heal: function (id, s, sk, pos) {
+    burst([pos[0], pos[1] + 1.4, pos[2]], [255, 110, 140], 24, 0.45, "heart", 0.8);
+    soundAt(pos, "magicAccent1");
+    const frac = sk.healFrac * s.stats.skillMul;
+    heal(id, (100 + PL[id].b.passive.hp) * frac);
+    for (const x of PL[id].b.party) {
+      if (!x.eid) continue;
+      heal(x.eid, x.stats.hp * frac);
+      const q = UNITS[x.eid].pos;
+      burst([q[0], q[1] + 1.2, q[2]], [255, 110, 140], 12, 0.4, "heart", 0.6);
+    }
+  },
+  speed: function (id, s, sk, pos) {
+    burst([pos[0], pos[1] + 0.3, pos[2]], [150, 255, 190], 36, 0.3, "drift", 0.7);
+    soundAt(pos, "drumSwish1");
+    PL[id].b.boostUntil = api.now() + sk.durationMs;
+    api.applyEffect(id, "Speed", sk.durationMs, { inbuiltLevel: sk.level });
+    api.applyEffect(id, "Jump Boost", sk.durationMs, { inbuiltLevel: sk.level });
+  },
+  thunder: function (id, s, sk) {
+    const at = thunderPoint(id, sk.range), group = "fx:" + id;
+    // 稲妻の柱 (0.35秒で消える)
+    if (meshCount("fx:") < 30) {
+      [[0.15, 1.5], [-0.2, 4], [0.1, 6.5]].forEach(function (seg) {
+        const e = makeMesh(group, "Box", { width: 0.28, height: 2.7, depth: 0.28, diffuseColor: [255, 245, 150], emissiveColor: [255, 245, 150] }, [at[0] + seg[0], at[1] + seg[1], at[2] - seg[0]]);
+        later(350, function () { removeMesh(e); });
+      });
+    }
+    burst([at[0], at[1] + 0.4, at[2]], [255, 240, 120], 50, 0.4, "glint", 0.8);
+    soundAt(at, "zapAccent1");
+    for (const t of hostilesNear(id, at, sk.radius)) skillHit(id, t, s, sk);
+  },
+  poison: function (id, s, sk, pos) {
+    soundAt(pos, "extinguisherSpray", 0.7);
+    const session = PL[id].b, victims = {};
+    for (const t of hostilesNear(id, pos, sk.radius)) victims[t.id] = true;
+    for (let ms = 0; ms < sk.durationMs; ms += 1000) {
+      later(ms, function () {
+        if (!PL[id] || PL[id].b !== session || session.dead) return;   // 帰還・死亡で効果も終わる
+        burst([pos[0], pos[1] + 0.4, pos[2]], [110, 200, 80], 45, 0.8, "pixel_puff_6", 4);
+        for (const t of hostilesOf(id)) {
+          if (!victims[t.id]) continue;
+          skillHit(id, t, s, sk);
+          burst([t.pos[0], t.pos[1] + 1, t.pos[2]], [110, 200, 80], 8, 0.4, "pixel_puff_6");
+        }
+      });
+    }
+  },
+  power: function (id, s, sk, pos) {
+    burst([pos[0], pos[1] + 1, pos[2]], [255, 90, 60], 40, 0.35, "critical_hit", 0.7);
+    soundAt(pos, "trumpetFlare");
+    api.applyEffect(id, "Damage", sk.durationMs, { inbuiltLevel: sk.level });
+  },
+};
+
+function useSkill(id, i) {
+  const b = PL[id].b, s = b && b.party[i], now = api.now();
+  if (!s || b.dead) return;
+  const sk = CFG.skills[s.mob.skillId];
+  const hint = function (text) { safe("hint", function () { api.queueMiddleTextLower(id, text, 900); }); };
+  if (!s.eid) return hint(CFG.mobs[s.mob.typeId].name + " が復帰するまで使えません");
+  if (now < s.cdUntil) return hint(sk.name + " あと" + Math.ceil((s.cdUntil - now) / 1000) + "秒");
+  s.cdUntil = now + s.stats.skillCdMs;
+  s.bar = 0;
+  b.safeUntil = 0;
+  b.pos = api.getPosition(id);
+  SKILL_FX[s.mob.skillId](id, s, sk, b.pos);
+  giveSkillItem(id, i);
+  bigText(id, sk.name, 700, CFG.gacha.rarities[CFG.mobs[s.mob.typeId].rarity].color);
+  updateHud(id);
+}
+
+// 出撃中 (決闘の待機所を含む) の右クリック
+function battleAltAction(id, targetEId) {
+  const p = PL[id];
+  if (targetEId && FIX.duel[targetEId] && !p.b) return joinQueue(id, FIX.duel[targetEId]);
+  const item = api.getHeldItem(id), name = item && item.name;
+  const i = CFG.battleItems.skill.indexOf(name);
+  if (i >= 0) return useSkill(id, i);
+  if (name !== CFG.battleItems.back) return;
+  // 決闘中の帰還は負けになるので、2回押して確定
+  if (inFight(id) && api.now() > p.quitAt) {
+    p.quitAt = api.now() + 3000;
+    return tell(id, "試合中に戻ると敗北になります。よければ3秒以内にもう一度押してください。", COL.bad);
+  }
+  toLobby(id);
+}
+
+// ============================================================
+// 17. バトルモード
+// ============================================================
+function placeAt(id, areaKey, local, lookAtCenter) {
+  const pos = toWorld(areaKey, local), o = CFG.areas[areaKey].origin;
+  api.setPosition(id, pos[0], pos[1], pos[2]);
+  if (!lookAtCenter) return;
+  const d = Math.hypot(o[0] - pos[0], o[2] - pos[2]) || 1;
+  api.setCameraDirection(id, [(o[0] - pos[0]) / d, 0, (o[2] - pos[2]) / d]);
+}
+
+// ---------- 自由乱闘 (FFA) ----------
+// ほかの出撃者から遠い3か所のどれか
+function ffaSpawn(id, areaKey) {
+  const spots = CFG.areas[areaKey].spawns.map(function (s) {
+    const w = toWorld(areaKey, s);
+    let near = 99;
+    for (const q in PL) if (q !== id && PL[q].b && !PL[q].b.dead && PL[q].mode === PL[id].mode) near = Math.min(near, dist(PL[q].b.pos, w));
+    return { local: s, near: near };
+  }).sort(function (a, b) { return b.near - a.near; });
+  return spots.length ? pick(spots.filter(function (s, i) { return i < 3 || s.near === spots[0].near; })).local : CFG.areas[areaKey].entry;
+}
+
+function bountyOf(streak) {
+  return streak < CFG.ffa.bountyFrom ? 0 : Math.min(CFG.ffa.bountyMax, streak * CFG.ffa.bountyPerStreak);
+}
+
+function showBounty(id) {
+  const bounty = bountyOf(PL[id].b ? PL[id].b.streak : 0);
+  safe("bounty", function () {
+    api.setTargetedPlayerSettingForEveryone(id, "nameTagInfo", bounty ? {
+      backgroundColor: "rgba(110, 10, 10, 0.85)",
+      content: [{ str: api.getEntityName(id), style: { color: COL.gold, fontSize: "18px" } }],
+      subtitle: [{ str: "賞金首 " + PL[id].b.streak + "連勝 / 撃破で+" + bounty + "コイン", style: { color: COL.bad, fontSize: "14px" } }],
+      border: { colour: "#ff3b3b", style: "glow" },
+    } : null, true);
+  });
+}
+
+function makeFfaMode(modeKey, count) {
+  const areaKey = CFG.modes[modeKey].area, R = CFG.ffa[modeKey];
+  return {
+    partySize: function () { return count; },
+    onEnter: function (id) {
+      placeAt(id, areaKey, ffaSpawn(id, areaKey), true);
+      startBattle(id, count);
+      bigText(id, CFG.modes[modeKey].name, 1500);
+      tell(id, "2番" + (count === 2 ? "・3番" : "") + "スロットの右クリックで相棒の必殺技、9番スロットでロビーへ戻ります。", COL.info);
+    },
+    onLeave: function (id) {
+      if (PL[id].b) PL[id].b.streak = 0;
+      showBounty(id);
+    },
+    onRespawn: function (id) { return toWorld(areaKey, ffaSpawn(id, areaKey)); },
+    allowDamage: function (a, v) {
+      const x = PL[a].b, y = PL[v].b;
+      return !!(x && y && !x.dead && !y.dead && api.now() >= y.safeUntil);
+    },
+    onDeath: function (id, killer) {
+      const p = PL[id], bounty = bountyOf(p.b.streak), name = api.getEntityName(id);
+      p.d.deaths++;
+      p.b.streak = 0;
+      markDirty(id);
+      showBounty(id);
+      if (!killer) return tell(id, CFG.battle.respawnSecs + "秒後に復活します。", COL.info);
+      const k = PL[killer], killerName = api.getEntityName(killer);
+      tell(id, killerName + " に倒されました。" + CFG.battle.respawnSecs + "秒後に復活します。", COL.bad);
+      k.d.kills++;
+      k.b.streak++;
+      giveReward(killer, { coins: R.coins + bounty, gems: R.gems, xp: R.xp }, name + " を撃破" + (bounty ? " (賞金首ボーナス " + bounty + "込み)" : ""));
+      bigText(killer, k.b.streak + "連勝", 900);
+      showBounty(killer);
+      if (bounty) api.broadcastMessage(killerName + " が賞金首 " + name + " を討ち取りました。", { color: COL.gold });
+      if (k.b.streak === CFG.ffa.bountyFrom || (k.b.streak > CFG.ffa.bountyFrom && k.b.streak % 5 === 0)) {
+        api.broadcastMessage(killerName + " が" + k.b.streak + "連勝で賞金首になっています。撃破で+" + bountyOf(k.b.streak) + "コイン", { color: COL.bad });
+      }
+      updateRank(killer);
+    },
+    hud: function (id) {
+      const n = PL[id].b.streak, bounty = bountyOf(n);
+      return [["連勝 " + n + (bounty ? "  賞金首 " + bounty + "コイン" : ""), bounty ? COL.bad : COL.white]];
+    },
+  };
+}
+registerMode("ffa1", makeFfaMode("ffa1", 1));
+registerMode("ffa2", makeFfaMode("ffa2", 2));
+
+// ---------- 1vs1 ----------
+// phase: "count" (待機所で秒読み) -> "fight" -> "end" (結果表示)。at = そのphaseが終わる時刻
+const DUEL = { queues: { 1: [], 2: [] }, match: null };
+
+function inFight(id) {
+  const m = DUEL.match;
+  return !!m && m.phase === "fight" && m.ids.indexOf(id) >= 0;
+}
+function rivalOf(id) { return DUEL.match.ids[DUEL.match.ids[0] === id ? 1 : 0]; }
+
+function leaveQueue(id) {
+  for (const n of [1, 2]) DUEL.queues[n] = DUEL.queues[n].filter(function (q) { return q !== id; });
+  if (PL[id]) PL[id].queue = 0;
+}
+
+function joinQueue(id, n) {
+  const p = PL[id], m = DUEL.match;
+  if (m && m.phase === "count" && m.ids.indexOf(id) >= 0) return;
+  if (!getParty(id, n).length) return tell(id, n + "体用のパーティに相棒がいません。!menu で編成してください。", COL.bad);
+  if (p.queue === n) return tell(id, n + "体戦の対戦相手を待っています。", COL.info);
+  leaveQueue(id);
+  p.queue = n;
+  DUEL.queues[n].push(id);
+  sound(id, "uiClick");
+  tell(id, n + "体戦の待機列に入りました (" + DUEL.queues[n].length + "人目)。", COL.ok);
+  if (api.now() > p.callUntil && DUEL.queues[n].length === 1) {
+    p.callUntil = api.now() + 30000;
+    api.broadcastMessage(api.getEntityName(id) + " が1vs1 (" + n + "体戦) の対戦相手を募集中です。!duel " + n + " で参加", { color: COL.info });
+  }
+  updateHud(id);
+}
+
+function duelMatchmake() {
+  for (const n of [2, 1]) {
+    const q = DUEL.queues[n] = DUEL.queues[n].filter(function (id) { return PL[id] && PL[id].mode === "duel" && getParty(id, n).length; });
+    if (q.length < 2) continue;
+    const ids = [q[0], q[1]];
+    ids.forEach(leaveQueue);
+    DUEL.match = { ids: ids, count: n, phase: "count", at: api.now() + CFG.duel.countMs, shown: 0 };
+    for (const id of ids) {
+      closeMenu(id);
+      tell(id, "対戦相手が決まりました: " + api.getEntityName(rivalOf(id)), COL.gold);
+    }
+    return;
+  }
+}
+
+function duelFight(m) {
+  m.phase = "fight";
+  m.at = api.now() + CFG.duel.limitMs;
+  m.ids.forEach(function (id, i) {
+    placeAt(id, "duel", CFG.areas.duel[i ? "blue" : "red"], true);
+    startBattle(id, m.count);
+    PL[id].b.safeUntil = 0;
+    bigText(id, "FIGHT!", 1000, COL.bad);
+    sound(id, "game_start_countdown_final");
+  });
+}
+
+// winner = null で引き分け
+function duelFinish(winner, reason) {
+  const m = DUEL.match, D = CFG.duel;
+  if (!m || m.phase !== "fight") return;
+  m.phase = "end";
+  m.at = api.now() + D.resultMs;
+  for (const id of m.ids) {
+    const p = PL[id];
+    if (!p) continue;
+    if (!winner) {
+      giveReward(id, { coins: D.lose.coins, gems: 0, xp: D.lose.xp }, "引き分け (" + reason + ")");
+      bigText(id, "DRAW", 2500, COL.white);
+      continue;
+    }
+    const won = id === winner, r = won ? D.win : D.lose, before = p.d.rating;
+    p.d.rating = Math.max(D.minRating, before + r.rating);
+    if (won) p.d.wins++;
+    giveReward(id, r, (won ? "勝利" : "敗北") + " (" + reason + ") レート " + before + " → " + p.d.rating);
+    bigText(id, won ? "WIN" : "LOSE", 2500, won ? COL.gold : COL.bad);
+    sound(id, won ? "crowdCheer" : "bass");
+    markDirty(id);
+    updateRank(id);
+  }
+}
+
+function duelTimeUp(m) {
+  const frac = m.ids.map(function (id) {
+    return safe("duelHp", function () { return api.getHealth(id) / (100 + PL[id].b.passive.hp); }) || 0;
+  });
+  const diff = frac[0] - frac[1];
+  duelFinish(Math.abs(diff) < 0.01 ? null : m.ids[diff > 0 ? 0 : 1], "時間切れ・残りHP判定");
+}
+
+function duelTick() {
+  const m = DUEL.match, now = api.now();
+  if (!m) return duelMatchmake();
+  if (m.phase === "count") {
+    const left = Math.ceil((m.at - now) / 1000);
+    if (left <= 0) return duelFight(m);
+    if (left === m.shown) return;
+    m.shown = left;
+    for (const id of m.ids) {
+      bigText(id, String(left), 900);
+      sound(id, "game_start_countdown_0" + clamp(4 - left, 1, 3));
+    }
+    return;
+  }
+  if (now < m.at) return;
+  if (m.phase === "fight") return duelTimeUp(m);
+  DUEL.match = null;
+  for (const id of m.ids) if (PL[id] && PL[id].mode === "duel") safe("duelBack", function () { toLobby(id); });
+}
+
+registerMode("duel", {
+  partySize: function (id, opt) { return opt || (getParty(id, 1).length ? 1 : 2); },
+  onEnter: function (id, opt) {
+    const deck = CFG.areas.duel.wait;
+    const at = toWorld("duel", deck[DUEL.queues[1].length + DUEL.queues[2].length & 1]);
+    api.setPosition(id, at[0], at[1], at[2]);
+    api.setCameraDirection(id, [0, 0, -1]);
+    givePlayerGear(id);
+    if (opt) return joinQueue(id, opt);
+    bigText(id, "1vs1 待機所", 1500);
+    tell(id, "正面の板を右クリックするか、!duel 1 (1体戦) / !duel 2 (2体戦) で対戦相手を探します。", COL.info);
+  },
+  onLeave: function (id) {
+    leaveQueue(id);
+    const m = DUEL.match;
+    if (!m || m.ids.indexOf(id) < 0) return;
+    const rival = rivalOf(id);
+    if (m.phase === "count") {
+      DUEL.match = null;
+      if (!PL[rival]) return;
+      tell(rival, "相手が抜けたため、もう一度待機列に入ります。", COL.info);
+      joinQueue(rival, m.count);
+    } else {
+      duelFinish(rival, "相手の棄権");   // "end" のときは何もしない
+    }
+  },
+  onTick: duelTick,
+  allowDamage: function (a, v) { return inFight(a) && inFight(v); },
+  onDeath: function (id) {
+    if (!inFight(id)) return;
+    const winner = rivalOf(id);
+    PL[id].d.deaths++;
+    if (PL[winner]) PL[winner].d.kills++;
+    duelFinish(winner, "撃破");
+  },
+  onRevive: function (id) { toLobby(id); },
+  hud: function (id) {
+    const m = DUEL.match, p = PL[id];
+    if (m && m.ids.indexOf(id) >= 0) {
+      const foe = PL[rivalOf(id)];
+      if (m.phase === "count") return [["まもなく試合開始", COL.gold]];
+      if (m.phase === "end") return [["試合終了", COL.gold]];
+      const lines = [["残り " + Math.max(0, Math.ceil((m.at - api.now()) / 1000)) + "秒", COL.gold]];
+      if (foe && foe.b) lines.push(["相手 " + api.getEntityName(rivalOf(id)) + "  HP " + Math.max(0, Math.ceil(api.getHealth(rivalOf(id)))), COL.bad]);
+      return lines;
+    }
+    return [[p.queue ? p.queue + "体戦の相手を待っています" : "1体戦 / 2体戦を選んでください", COL.gold]];
+  },
+});
+
+// ---------- ソロ稼ぎ ----------
+// p.solo = { wave, list: [出現待ち], at, phase: "rest" / "fight", coins, gems }
+function soloSpawnPos(from, minDist) {
+  const spots = CFG.areas.solo.mobSpawns.map(function (s) { return toWorld("solo", s); });
+  const far = spots.filter(function (w) { return dist(w, from) >= minDist; });
+  if (minDist < 6) return spots.sort(function (a, b) { return dist(a, from) - dist(b, from); })[0];   // 迷子の敵は近くへ
+  return pick(far.length ? far : spots);
+}
+
+function soloWaveList(wave) {
+  const S = CFG.solo, pool = S.foes.filter(function (f) { return f.from <= wave; }).slice(-4), list = [];
+  if (wave % S.bossEvery === 0) list.push(Object.assign({ boss: true }, S.bosses[(wave / S.bossEvery - 1) % S.bosses.length], S.boss));
+  const n = Math.min(10, 2 + Math.ceil(wave * 0.7)) - (list.length ? 2 : 0);
+  for (let i = 0; i < n; i++) list.push(pick(pool));
+  return list;
+}
+
+function soloReward(wave, boss) {
+  return boss ? { coins: 60 + wave * 8, gems: 10, xp: 40 + wave * 3 } : { coins: 4 + Math.floor(wave * 0.6), gems: Math.random() < CFG.solo.dropGemRate ? 1 : 0, xp: 5 + wave };
+}
+function soloClearReward(wave) { return { coins: 15 + wave * 5, gems: 2 + Math.floor(wave / 2), xp: 10 + wave * 2 }; }
+
+function addSoloReward(id, r, label) {
+  const s = PL[id].solo;
+  s.coins += r.coins;
+  s.gems += r.gems;
+  giveReward(id, r, label);
+}
+
+function soloKill(id, u) {
+  const p = PL[id];
+  if (!p.solo) return;
+  const r = soloReward(p.solo.wave, u.boss);
+  burst([u.pos[0], u.pos[1] + 0.8, u.pos[2]], r.gems ? [150, 220, 255] : [255, 215, 90], u.boss ? 60 : 16, 0.3, "glint");
+  addSoloReward(id, r, u.boss ? "ボス " + u.name + " を撃破" : null);
+  if (u.boss) return;
+  sound(id, "exp_collect");
+  safe("fly", function () {
+    api.sendFlyingMiddleMessage(id, [{ str: "+" + r.coins + "コイン" + (r.gems ? " +" + r.gems + "石" : ""), style: { color: COL.gold } }], dist(u.pos, p.b.pos));
+  });
+}
+
+function spawnFoe(id, f) {
+  const S = CFG.solo, p = PL[id], w = p.solo.wave;
+  const pos = soloSpawnPos(p.b.pos, 7);
+  const u = spawnUnit(f.type, pos, {
+    kind: "foe", owner: id, name: f.name, boss: !!f.boss, takenMul: 1, speed: f.spd, slamAt: api.now() + 5000,
+    hp: Math.round(f.hp * (1 + S.hpPerWave * (w - 1))), atk: f.atk * (1 + S.atkPerWave * (w - 1)),
+  }, null, (f.boss ? "BOSS " : "") + f.name + " (Wave " + w + ")", f.boss ? COL.gold : COL.bad);
+  if (!u) return false;
+  safe("foeLook", function () {
+    // ほかの人のソロの敵は薄く見せる
+    api.setTargetedPlayerSettingForEveryone(u.id, "opacity", 0.35, true);
+    api.setOtherEntitySetting(id, u.id, "opacity", 1);
+    if (f.boss) {
+      api.setLifeformScale(u.id, f.scale);
+      u.reach += f.scale;
+    }
+  });
+  burst([pos[0], pos[1] + 0.8, pos[2]], [190, 60, 60], f.boss ? 60 : 14, 0.35);
+  return true;
+}
+
+// ボスの範囲攻撃。0.9秒前に足元が光るので離れれば避けられる
+function bossSlam(u, now) {
+  const C = CFG.solo.boss;
+  u.slamAt = now + C.slamMs;
+  u.nextAtk = now + 1500;
+  burst([u.pos[0], u.pos[1] + 0.2, u.pos[2]], [255, 70, 40], 60, 0.5, "generic_2", C.slamRadius * 0.7);
+  soundAt(u.pos, "lowDrum1");
+  later(900, function () {
+    const b = PL[u.owner] && PL[u.owner].b;
+    if (!UNITS[u.id] || !b || b.dead) return;
+    burst([u.pos[0], u.pos[1] + 0.4, u.pos[2]], [255, 170, 60], 80, 0.6, "generic_2", C.slamRadius * 0.7);
+    soundAt(u.pos, "cannonFire2");
+    if (dist(api.getPosition(u.owner), u.pos) > C.slamRadius) return;
+    strike(u, { id: u.owner, pos: b.pos, isPlayer: true }, u.atk * 1.6);
+  });
+}
+
+function soloStep(id, now) {
+  const p = PL[id], s = p.solo, S = CFG.solo;
+  if (s.phase === "rest") {
+    if (now < s.at) return;
+    s.phase = "fight";
+    s.wave++;
+    s.list = soloWaveList(s.wave);
+    bigText(id, "Wave " + s.wave + (s.list[0].boss ? "  BOSS" : ""), 1500, s.list[0].boss ? COL.bad : COL.gold);
+    sound(id, s.list[0].boss ? "ominousBellHit" : "trumpetNote1");
+    return;
+  }
+  let alive = 0;
+  for (const k in UNITS) if (UNITS[k].owner === id && UNITS[k].kind === "foe") alive++;
+  if (s.list.length) {
+    if (alive >= S.maxAlive || now < s.at) return;
+    s.at = now + S.spawnMs;
+    if (Object.keys(UNITS).length < CFG.battle.maxUnits && spawnFoe(id, s.list[0])) s.list.shift();
+    return;
+  }
+  if (alive) return;
+  s.phase = "rest";
+  s.at = now + S.restMs;
+  p.d.bestWave = Math.max(p.d.bestWave, s.wave);
+  addSoloReward(id, soloClearReward(s.wave), "Wave " + s.wave + " クリア");
+  heal(id, 40);
+  for (const x of p.b.party) if (x.eid) heal(x.eid, x.stats.hp * 0.4);
+}
+
+function soloResult(id) {
+  const p = PL[id], s = p.solo;
+  if (!s) return;
+  p.solo = null;
+  removeUnitsOf(id, "foe");
+  if (s.wave) tell(id, "ソロ結果: Wave " + s.wave + " / 獲得 " + s.coins + "コイン, " + s.gems + "ガチャ石 (最高クリア Wave " + p.d.bestWave + ")", COL.gold);
+}
+
+registerMode("solo", {
+  // 指定がなければ2体用が2体そろっているときは2体、それ以外は1体
+  partySize: function (id, opt) {
+    return opt || (getParty(id, 2).length === 2 || !getParty(id, 1).length ? 2 : 1);
+  },
+  onEnter: function (id, opt) {
+    const n = Object.keys(PL).filter(function (q) { return PL[q].solo; }).length;
+    if (n >= CFG.solo.maxPlayers) {
+      tell(id, "ソロ会場が満員です (" + n + "人)。少し待ってから入ってください。", COL.bad);
+      return toLobby(id);
+    }
+    placeAt(id, "solo", CFG.areas.solo.entry);
+    startBattle(id, this.partySize(id, opt));
+    PL[id].solo = { wave: 0, list: [], at: api.now() + CFG.solo.restMs, phase: "rest", coins: 0, gems: 0 };
+    tell(id, "敵モブを全滅させると次のWaveへ進みます。5Waveごとにボスが出現します。", COL.info);
+  },
+  onLeave: soloResult,
+  onTick: function () {
+    if (tickCount % 5) return;
+    const now = api.now();
+    for (const id of Object.keys(PL)) {
+      if (PL[id].solo && PL[id].b && !PL[id].b.dead) safe("soloStep", function () { soloStep(id, now); });
+    }
+  },
+  allowDamage: function () { return false; },
+  onDeath: soloResult,
+  onRevive: function (id) {
+    toLobby(id);
+    tell(id, "!play solo でもう一度挑戦できます。", COL.info);
+  },
+  hud: function (id) {
+    const s = PL[id].solo;
+    if (!s) return [];
+    let alive = 0;
+    for (const k in UNITS) if (UNITS[k].owner === id && UNITS[k].kind === "foe") alive++;
+    return [
+      ["Wave " + (s.phase === "rest" ? s.wave + 1 + " まで " + Math.max(0, Math.ceil((s.at - api.now()) / 1000)) + "秒" : s.wave + "  残り" + (alive + s.list.length) + "体"), COL.gold],
+      ["今回の獲得 " + s.coins + "コイン / " + s.gems + "石", COL.white],
+    ];
+  },
+});
+
+// ============================================================
+// 18. ランキングとトップランカー展示台
+// ============================================================
+// ロビーDBに { i: DB ID, n: 名前, r: レート, k: キル, c: 見た目 } を上位20名まで保存する
+let RANK = null;
+const COSMETIC_PARTS = ["skin", "hat", "head", "eyebrows", "eyes", "back", "body", "legs", "shoes", "hands"];
+
+// 読み込みに失敗したら null (空の表で上書きしない)
+function getRank() {
+  if (RANK) return RANK;
+  return safe("rankLoad", function () {
+    const raw = api.getLobbyDbValue(CFG.save.rankKey);
+    let list = [];
+    try {
+      list = raw ? JSON.parse(raw) : [];
+    } catch (e) {
+      api.log("[MPP] broken ranking: " + e);
+    }
+    RANK = (Array.isArray(list) ? list : []).filter(function (e) {
+      return e && typeof e.i === "string" && typeof e.n === "string" && typeof e.r === "number" && typeof e.k === "number";
+    });
+    return RANK;
+  }) || null;
+}
+
+function readCosmetics(id) {
+  const c = {};
+  for (const part of COSMETIC_PARTS) {
+    const name = safe("cosmetic", function () { return api.getPlayerCosmetic(id, part); });
+    if (typeof name === "string" && name && !/_none$/.test(name)) c[part] = name;
+  }
+  return c;
+}
+
+function updateRank(id) {
+  const p = PL[id], list = getRank();
+  if (!p || !p.canSave || !list) return;      // 読み込みに失敗した人の仮データは載せない
+  const d = p.d;
+  if (!d.kills && !d.wins && d.rating === CFG.start.rating) return;
+  const dbId = api.getPlayerDbId(id);
+  const next = list.filter(function (e) { return e.i !== dbId; });
+  next.push({ i: dbId, n: api.getEntityName(id), r: d.rating, k: d.kills, c: readCosmetics(id) });
+  next.sort(function (a, b) { return b.r - a.r || b.k - a.k; });
+  next.splice(20);
+  const changed = JSON.stringify(next) !== JSON.stringify(list);
+  RANK = next;
+  if (!changed) return;
+  safe("rankSave", function () { api.setLobbyDbValue(CFG.save.rankKey, JSON.stringify(next)); });
+  refreshPodium();
+}
+
+// 内容が変わった順位だけ、古いメッシュを消してから作り直す
+function refreshPodium() {
+  const list = getRank();
+  if (!FIX.ready || !list) return;
+  CFG.areas.lobby.podium.forEach(function (local, i) {
+    const e = list[i], sig = e ? JSON.stringify(e) : "";
+    if (FIX.rankSig[i] === sig) return;
+    FIX.rankSig[i] = sig;
+    const group = "podium:" + (i + 1), color = CFG.podiumColors[i];
+    removeGroup(group);
+    if (FIX.podium[i]) setLabelAll(FIX.podium[i], (i + 1) + "位", e ? "トップランカー" : "挑戦者を募集中", color.css);
+    if (!e) return;
+    const at = toWorld("lobby", local);
+    const person = function (textures) {
+      return safe("ranker", function () { return makeMesh(group, "Person", { size: 1, pose: "standing", textures: textures }, at, e.n); }) || null;
+    };
+    const id = (e.c && Object.keys(e.c).length ? person(e.c) : null) || person({ head: ["general", "monster_hunter_lorenzo", "farmer"][i] });
+    if (id) {
+      api.setTargetedPlayerSettingForEveryone(id, "lockHeadToBody", true, true);
+      api.setTargetedPlayerSettingForEveryone(id, "canAttack", false, true);
+      api.setEntityRotation(id, 0, -Math.PI / 2, 0);     // 西 (ロビー中央) を向く
+      setLabelAll(id, (i + 1) + "位: " + e.n + " (Rate: " + e.r + " / Kills: " + e.k + ")", null, color.css);
+    }
+    // 王冠: 輪と3本の突起
+    [[0, 0, 0.5, 0.14], [-0.18, 0.15, 0.12, 0.2], [0, 0.19, 0.12, 0.28], [0.18, 0.15, 0.12, 0.2]].forEach(function (c) {
+      makeMesh(group, "Box", { width: c[2], height: c[3], depth: c[2], diffuseColor: color.rgb, emissiveColor: color.rgb.map(function (v) { return v * 0.35; }) },
+        [at[0], at[1] + 1.95 + c[1], at[2] + c[0]]);
+    });
+  });
+  rememberMeshes();
+}
+
+// ============================================================
+// 19. コールバック
 // ============================================================
 function setupPlayer(id, joined) {
   const p = loadPlayer(id);
@@ -1731,7 +3031,11 @@ function setupPlayer(id, joined) {
   safe("options", function () {
     api.setClientOptions(id, {
       canChange: admin, canCraft: false, inventoryItemsMoveable: admin, fallDamage: false, showProgressBar: false,
+      autoRespawn: true, secsToRespawn: CFG.battle.respawnSecs, isReceivingDamageCooldownGlobal: false,
+      lobbyLeaderboardInfo: BOARD_COLUMNS,
     });
+    // 攻撃の可否は onPlayerDamagingOtherPlayer で決めるので、狙うこと自体は常に許可しておく
+    api.setTargetedPlayerSettingForEveryone(id, "canAttack", true, true);
   });
   safe("gear", function () { givePlayerGear(id); });
   refreshShop(id);
@@ -1741,13 +3045,17 @@ function setupPlayer(id, joined) {
   }
   if (admin && !getBuilt().lobby) tell(id, "ロビーが未建築です。!buildworld で全エリアを自動建築します。", COL.info);
   p.area = safe("area", function () { return areaAt(api.getPosition(id)); }) || null;
+  // コードを保存し直すと戦闘状態が消えるため、戦闘場に残っている人はロビーへ戻す
+  if (!joined && p.area && p.area !== "lobby" && !BUILD && getBuilt().lobby) safe("recover", function () { toLobby(id); });
+  safe("rank", function () { updateRank(id); });
   updateHud(id);
+  updateBoard(id);
 }
 
 onPlayerJoin = (id) => { safe("join", function () { setupPlayer(id, true); }); };
 
 onPlayerLeave = (id) => {
-  leaveMode(id);
+  leaveMode(id, true);
   savePlayer(id);
   closeMenu(id);
   delete PL[id];
@@ -1765,21 +3073,34 @@ function secondTick() {
       const pos = api.getPosition(id);
       p.area = areaAt(pos);
       const floorY = CFG.areas.lobby.origin[1];
-      if (!p.area && getBuilt().lobby && !isAdmin(id) && pos[1] < floorY - CFG.voidDepth) toLobby(id);
+      if (!p.area && getBuilt().lobby && (p.mode || !isAdmin(id)) && pos[1] < floorY - CFG.voidDepth) toLobby(id);
+      // 飛行やワープで戦闘場の外に出たままなら帰還させる (相棒を置き去りにしない)
+      p.outSecs = p.b && !p.b.dead && p.area !== CFG.modes[p.mode].area ? p.outSecs + 1 : 0;
+      if (p.outSecs >= 4) toLobby(id);
       if (p.menu) {
         const a = p.menu.anchor;
         if (Math.hypot(pos[0] - a[0], pos[1] - a[1], pos[2] - a[2]) > CFG.menu.closeDist) closeMenu(id);
       }
       updateHud(id);
+      updateBoard(id);
     });
   }
   sweepMeshes();
   safe("fixtures", tryCreateFixtures);
+  if (tickCount % 100 === 0) {
+    rememberMeshes();
+    safe("strayMobs", removeStrayMobs);
+  }
+  if (tickCount % 1200 === 0) for (const id of Object.keys(PL)) safe("rank", function () { updateRank(id); });
 }
 
 tick = (ms) => {
   tickCount++;
   const now = api.now();
+  if (tickCount === 1) {      // 起動直後: 前回の残りを片付ける
+    removeOldMeshes();
+    safe("strayMobs", removeStrayMobs);
+  }
   for (let i = TIMERS.length - 1; i >= 0; i--) {
     if (TIMERS[i].at <= now) safe("timer", TIMERS.splice(i, 1)[0].fn);
   }
@@ -1787,6 +3108,8 @@ tick = (ms) => {
   for (const k in MODE_HANDLERS) {
     if (MODE_HANDLERS[k].onTick) safe("mode " + k, function () { MODE_HANDLERS[k].onTick(ms); });
   }
+  if (tickCount % CFG.battle.aiEveryTicks === 0) safe("battle", battleTick);
+  if (tickCount % 10 === 0) for (const id in PL) if (PL[id].b) updateHud(id);
   if (tickCount % 20 === 0) safe("secondTick", secondTick);
 };
 
@@ -1806,11 +3129,15 @@ onPlayerAltAction = (id, x, y, z, block, targetEId) => {
       const i = p.menu.ui.buttons.indexOf(targetEId);
       if (i >= 0) return pressMenu(id, i === 9 ? 0 : i + 1);
     }
+    if (p.mode) return battleAltAction(id, targetEId);
     if ((targetEId && FIX.gacha[targetEId]) || (FIX.ready && !targetEId && isGachaBlock(x, y, z))) {
       return doGacha(id, api.isPlayerCrouching(id) ? 10 : 1, "coins");
     }
     if (targetEId && targetEId === FIX.npcGear) return openShopAt(id, "mpp_gear");
     if (targetEId && targetEId === FIX.npcEnchant) return openShopAt(id, "mpp_enchant");
+    if (targetEId && FIX.gates[targetEId]) return useGate(id, FIX.gates[targetEId]);
+    const wall = FIX.ready && !targetEId ? gateWallAt(x, y, z) : null;
+    if (wall) return useGate(id, wall.mode);
     const item = api.getHeldItem(id);
     if (!item || item.name !== CFG.menuItem) return;
     if (!p.menu) return openMenu(id);
@@ -1828,17 +3155,62 @@ onBlockStandStart = (id, x, y, z) => {
   const p = PL[id];
   if (!p || p.mode || (BUILD && BUILD.by === id)) return;
   const gate = gateAt(x, y, z);
-  if (!gate || api.now() < p.gateUntil) return;
-  p.gateUntil = api.now() + 1500;
-  safe("gate", function () { enterMode(id, gate.mode); });
+  if (gate) safe("gate", function () { useGate(id, gate.mode); });
 };
 
-onPlayerDamagingOtherPlayer = (attacker, victim) => {
+function mayHurt(attacker, victim) {
   const h = playerMode(attacker);
-  const ok = h && h.allowDamage && PL[victim] && PL[victim].mode === PL[attacker].mode &&
-    safe("allowDamage", function () { return h.allowDamage(attacker, victim); });
-  if (!ok) return "preventDamage";
+  return !!(h && h.allowDamage && attacker !== victim && PL[victim] && PL[victim].mode === PL[attacker].mode &&
+    safe("allowDamage", function () { return h.allowDamage(attacker, victim); }));
+}
+
+onPlayerDamagingOtherPlayer = (attacker, victim) => {
+  if (!mayHurt(attacker, victim)) return "preventDamage";
+  noteHit(victim, attacker, attacker);
+  if (PL[attacker].b) {
+    PL[attacker].b.safeUntil = 0;      // 攻撃したら出現直後の保護は終わり
+    setFocus(attacker, victim);
+  }
 };
+
+onPlayerDamagingMob = (id, mobId, damage) => {
+  const u = UNITS[mobId];
+  if (!u) return;
+  if (u.kind === "foe" ? u.owner !== id : !mayHurt(id, u.owner)) return "preventDamage";
+  u.hurtAt = api.now();
+  setFocus(id, mobId);
+  if (u.kind === "foe") return;
+  setFocus(u.owner, id);
+  return Math.max(1, Math.round(damage * u.takenMul));
+};
+
+// 召喚モブの攻撃は strike() だけが行う。本家AIの攻撃は二重になるので止める
+onMobDamagingPlayer = (mobId) => {
+  if (UNITS[mobId] && !striking) return "preventDamage";
+};
+
+onMobDamagingOtherMob = (attacker, victim, damage) => {
+  const v = UNITS[victim];
+  if (!v && !UNITS[attacker]) return;
+  if (!striking || !v) return "preventDamage";
+  v.hurtAt = api.now();
+  if (v.kind === "ally") return Math.max(1, Math.round(damage * v.takenMul));
+};
+
+onPlayerKilledMob = (id, mobId) => {
+  if (!UNITS[mobId]) return;
+  safe("unitLost", function () { unitLost(mobId); });
+  return "preventDrop";
+};
+onMobKilledOtherMob = (attacker, mobId) => {
+  if (!UNITS[mobId]) return;
+  safe("unitLost", function () { unitLost(mobId); });
+  return "preventDrop";
+};
+onMobDespawned = (mobId) => { if (UNITS[mobId]) safe("unitLost", function () { unitLost(mobId); }); };
+onWorldAttemptDespawnMob = (mobId) => { if (UNITS[mobId]) return "preventDespawn"; };
+// 自然湧きのモブが戦闘場に混ざらないようにする
+onWorldAttemptSpawnMob = (type, x, y, z) => { if (!spawning && areaAt([x, y, z])) return "preventSpawn"; };
 
 onRespawnRequest = (id) => {
   const h = playerMode(id);
@@ -1849,7 +3221,18 @@ onRespawnRequest = (id) => {
 };
 
 onPlayerDropItem = () => "preventDrop";
-onPlayerKilledOtherPlayer = () => "keepInventory";
-onMobKilledPlayer = () => "keepInventory";
+onPlayerKilledOtherPlayer = (killer, id) => {
+  safe("playerDown", function () { playerDown(id, killer); });
+  return "keepInventory";
+};
+onMobKilledPlayer = (mobId, id) => {
+  const u = UNITS[mobId];
+  safe("playerDown", function () { playerDown(id, u && u.kind === "ally" ? u.owner : null); });
+  return "keepInventory";
+};
 doPeriodicSave = () => { saveAll(); };
-onClose = () => { saveAll(); };
+onClose = () => {
+  saveAll();
+  for (const id of Object.keys(UNITS)) removeUnit(id);
+  for (const id of Object.keys(MESH)) removeMesh(id);
+};

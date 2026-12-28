@@ -138,21 +138,21 @@ const CFG = {
   },
 
   // ---------- モブ (type は api.attemptSpawnMob に渡す実在名) ----------
-  // base は Lv1 / 星1 の性能。spd は移動速度倍率。view は育成メニューに立つときの大きさの倍率
+  // base は Lv1 / 星1 の性能。spd は移動速度倍率。view は育成メニューに立つときの大きさの倍率。kind と desc は図鑑の説明
   mobs: {
-    pig: { name: "ブタ", type: "Pig", rarity: "common", base: { hp: 75, atk: 5, def: 5, spd: 1 }, view: 1.1 },
-    sheep: { name: "ヒツジ", type: "Sheep", rarity: "common", base: { hp: 70, atk: 5, def: 8, spd: 1 }, view: 1 },
-    cow: { name: "ウシ", type: "Cow", rarity: "common", base: { hp: 95, atk: 5, def: 8, spd: 0.95 }, view: 0.9 },
-    wildcat: { name: "ヤマネコ", type: "Wildcat", rarity: "common", base: { hp: 70, atk: 7, def: 4, spd: 1.12 }, view: 1.2 },
-    wolf: { name: "オオカミ", type: "Wolf", rarity: "rare", base: { hp: 95, atk: 8, def: 6, spd: 1.15 }, view: 1.1 },
-    zombie: { name: "ドラウグゾンビ", type: "Draugr Zombie", rarity: "rare", base: { hp: 120, atk: 8, def: 8, spd: 0.95 }, view: 0.75 },
-    skeleton: { name: "ドラウグスケルトン", type: "Draugr Skeleton", rarity: "rare", base: { hp: 90, atk: 10, def: 4, spd: 1 }, view: 0.75 },
-    gorilla: { name: "ゴリラ", type: "Gorilla", rarity: "epic", base: { hp: 150, atk: 11, def: 10, spd: 1.05 }, view: 0.7 },
-    bear: { name: "クマ", type: "Bear", rarity: "epic", base: { hp: 155, atk: 12, def: 10, spd: 1 }, view: 0.75 },
-    frostzombie: { name: "フロストゾンビ", type: "Frost Zombie", rarity: "epic", base: { hp: 145, atk: 10, def: 13, spd: 0.98 }, view: 0.75 },
-    cavegolem: { name: "ケイブゴーレム", type: "Cave Golem", rarity: "legendary", base: { hp: 190, atk: 13, def: 18, spd: 0.95 }, view: 0.5 },
-    magmagolem: { name: "マグマゴーレム", type: "Magma Golem", rarity: "legendary", base: { hp: 175, atk: 16, def: 14, spd: 0.97 }, view: 0.5 },
-    frostgolem: { name: "フロストゴーレム", type: "Frost Golem", rarity: "mythic", base: { hp: 210, atk: 17, def: 20, spd: 1 }, view: 0.5 },
+    pig: { name: "ブタ", type: "Pig", rarity: "common", base: { hp: 75, atk: 5, def: 5, spd: 1 }, view: 1.1, kind: "バランス型", desc: "のんびり屋で育てやすい最初の相棒" },
+    sheep: { name: "ヒツジ", type: "Sheep", rarity: "common", base: { hp: 70, atk: 5, def: 8, spd: 1 }, view: 1, kind: "防御型", desc: "ふかふかの毛で攻撃をやわらげる" },
+    cow: { name: "ウシ", type: "Cow", rarity: "common", base: { hp: 95, atk: 5, def: 8, spd: 0.95 }, view: 0.9, kind: "体力型", desc: "コモンで一番の体力。盾役に向く" },
+    wildcat: { name: "ヤマネコ", type: "Wildcat", rarity: "common", base: { hp: 70, atk: 7, def: 4, spd: 1.12 }, view: 1.2, kind: "速攻型", desc: "打たれ弱いが身軽で攻撃が鋭い" },
+    wolf: { name: "オオカミ", type: "Wolf", rarity: "rare", base: { hp: 95, atk: 8, def: 6, spd: 1.15 }, view: 1.1, kind: "速攻型", desc: "全モブで一番足が速い狩人" },
+    zombie: { name: "ドラウグゾンビ", type: "Draugr Zombie", rarity: "rare", base: { hp: 120, atk: 8, def: 8, spd: 0.95 }, view: 0.75, kind: "体力型", desc: "倒れにくく前線で長く粘る" },
+    skeleton: { name: "ドラウグスケルトン", type: "Draugr Skeleton", rarity: "rare", base: { hp: 90, atk: 10, def: 4, spd: 1 }, view: 0.75, kind: "遠距離型", desc: "離れた所から矢のように攻める" },
+    gorilla: { name: "ゴリラ", type: "Gorilla", rarity: "epic", base: { hp: 150, atk: 11, def: 10, spd: 1.05 }, view: 0.7, kind: "攻撃型", desc: "力が強く足もそこそこ速い" },
+    bear: { name: "クマ", type: "Bear", rarity: "epic", base: { hp: 155, atk: 12, def: 10, spd: 1 }, view: 0.75, kind: "攻撃型", desc: "体力と攻撃を両立した森の王者" },
+    frostzombie: { name: "フロストゾンビ", type: "Frost Zombie", rarity: "epic", base: { hp: 145, atk: 10, def: 13, spd: 0.98 }, view: 0.75, kind: "防御型", desc: "氷の体でエピック一の守りを誇る" },
+    cavegolem: { name: "ケイブゴーレム", type: "Cave Golem", rarity: "legendary", base: { hp: 190, atk: 13, def: 18, spd: 0.95 }, view: 0.5, kind: "防御型", desc: "岩の体で強敵の攻撃を受け止める" },
+    magmagolem: { name: "マグマゴーレム", type: "Magma Golem", rarity: "legendary", base: { hp: 175, atk: 16, def: 14, spd: 0.97 }, view: 0.5, kind: "攻撃型", desc: "レジェンド一の火力で焼き尽くす" },
+    frostgolem: { name: "フロストゴーレム", type: "Frost Golem", rarity: "mythic", base: { hp: 210, atk: 17, def: 20, spd: 1 }, view: 0.5, kind: "万能型", desc: "体力も攻撃も守りも最高クラス" },
   },
 
   // ---------- 育成 ----------
@@ -238,7 +238,7 @@ const CFG = {
   // メッシュ総数の上限は400。固定設置物とカプセルの分を残し、メニュー全体は meshBudget まで
   // modelRight, modelNear: 本物のモブが立つ位置 (パネル中央からの右方向と手前方向)
   // tagUp: 名札の文字はメッシュの下端からこの高さに出る。charW: 文字1pxあたりの全角の幅。どちらも実機の画面から測った値
-  menu: { dist: 3.2, centerY: 1.65, width: 4.7, height: 2.9, meshBudget: 250, closeDist: 6, mobsPerPage: 7, tagUp: 0.55, charW: 0.0043, modelRight: -1.12, modelNear: 0.85 },
+  menu: { dist: 3.2, centerY: 1.72, width: 4.9, height: 3.1, meshBudget: 252, closeDist: 6, mobsPerPage: 6, tagUp: 0.55, charW: 0.0043, modelRight: -1.12, modelNear: 0.85 },
 };
 
 const STAT_KEYS = ["hp", "atk", "def", "spd"];
@@ -449,7 +449,7 @@ function packData(d) {
   const o = Object.assign({}, d);
   o.mobs = d.mobs.map(function (m) {
     return [m.uid, m.typeId, m.lv, m.stars, m.shards, m.statPoints,
-      [m.stats.hp, m.stats.atk, m.stats.def, m.stats.spd], m.traitId, m.skillId, m.xp];
+      [m.stats.hp, m.stats.atk, m.stats.def, m.stats.spd], m.traitId, m.skillId, m.xp, m.sorties, m.kills];
   });
   return JSON.stringify(o);
 }
@@ -502,7 +502,7 @@ function unpackData(raw) {
       stats: { hp: int(st[0], 0, 0, 1e4), atk: int(st[1], 0, 0, 1e4), def: int(st[2], 0, 0, 1e4), spd: int(st[3], 0, 0, 1e4) },
       traitId: CFG.traits[a[7]] ? a[7] : Object.keys(CFG.traits)[0],
       skillId: CFG.skills[skill] ? skill : Object.keys(CFG.skills)[0],
-      xp: int(a[9], 0, 0, 1e9),
+      xp: int(a[9], 0, 0, 1e9), sorties: int(a[10], 0, 0, 1e9), kills: int(a[11], 0, 0, 1e9),
     };
     if (findMob(d, m.uid)) continue;
     d.mobs.push(m);
@@ -827,7 +827,7 @@ function grantMob(id, typeId) {
   const mob = {
     uid: "m_" + d.nextUid++, typeId: typeId, lv: 1, stars: 1, shards: 0,
     statPoints: CFG.growth.startPoints, stats: { hp: 0, atk: 0, def: 0, spd: 0 },
-    traitId: pick(Object.keys(CFG.traits)), skillId: pick(Object.keys(CFG.skills)), xp: 0,
+    traitId: pick(Object.keys(CFG.traits)), skillId: pick(Object.keys(CFG.skills)), xp: 0, sorties: 0, kills: 0,   // 出撃回数と、一緒に倒した数
   };
   d.mobs.push(mob);
   if (!d.party1) d.party1 = mob.uid;           // 初めてのモブは自動で編成する
@@ -855,6 +855,12 @@ function getMobStats(m) {
     passive: { hp: Math.round(Math.min(30, v.hp / 30)), deal: Math.min(0.15, v.atk / 600), take: Math.min(0.15, v.def / 700) },
     skillId: m.skillId, skillCdMs: Math.round(s.cdMs * (t.cdMul || 1)),
   };
+}
+
+// 強さの目安。体力、守り、攻撃、速さをまとめた1つの数
+function mobPower(m) {
+  const s = getMobStats(m);
+  return Math.round(10 * Math.sqrt(s.hp / s.damageTakenMul * s.atk * s.spd));
 }
 
 // count = 1 / 2 (連れ歩きモード)。編成中モブの配列を返す
@@ -936,6 +942,38 @@ function randomStats(id, m) {
   markDirty(id);
   sound(id, "harp_pling");
   tell(id, "ランダム振り分け: " + STAT_KEYS.map(function (k) { return STAT_NAMES[k] + " " + m.stats[k]; }).join(" / "), COL.ok);
+}
+
+// 総合力が一番伸びる能力へ1ポイントずつ振る
+function bestStats(id, m) {
+  if (m.statPoints <= 0) return tell(id, "能力値ポイントがありません", COL.bad);
+  const g = CFG.growth;
+  while (m.statPoints > 0) {
+    let best = null, top = -1;
+    for (const k of STAT_KEYS) {
+      const s = getMobStats(m);
+      if (k === "spd" && s.spd >= g.spdCap) continue;
+      // 1ポイントで何割伸びるか。守りは「受けるダメージ」に効く割合に直す
+      let gain = g.perPoint[k] / (1 + g.perPoint[k] * m.stats[k]);
+      if (k === "def") gain *= s.def / (100 + s.def);
+      if (gain > top) { top = gain; best = k; }
+    }
+    m.stats[best]++;
+    m.statPoints--;
+  }
+  markDirty(id);
+  sound(id, "exp_levelup");
+  tell(id, CFG.mobs[m.typeId].name + " のおすすめ振り: " + STAT_KEYS.map(function (k) { return STAT_NAMES[k] + " " + m.stats[k]; }).join(" / "), COL.ok);
+}
+
+// 総合力の高い順に、1体用と2体用の両方を組む
+function bestParty(id) {
+  const d = PL[id].d, list = d.mobs.slice().sort(function (a, b) { return mobPower(b) - mobPower(a); });
+  d.party1 = list[0].uid;
+  d.party2 = list.slice(0, 2).map(function (m) { return m.uid; });
+  markDirty(id);
+  sound(id, "exp_levelup");
+  tell(id, "おすすめ編成: " + list.slice(0, 2).map(function (m) { return CFG.mobs[m.typeId].name; }).join(" と "), COL.ok);
 }
 
 function resetStats(id, m) {
@@ -1802,40 +1840,120 @@ function cycleMob(p, step) {
 function goPage(page) {
   return function (id, p) {
     p.menu.page = page;
+    p.menu.preview = false;
     p.menu.announce = true;
   };
 }
-const MOB_PREV = { label: "前のモブ", run: function (id, p) { cycleMob(p, -1); } };
-const MOB_NEXT = { label: "次のモブ", run: function (id, p) { cycleMob(p, 1); } };
+// 項目の look: ボタンの色。nav = 移動 (灰) / random = 抽選 (紫) / hot = 今できる強化 (橙) / info = 押せない表示
+const MOB_PREV = { label: "前のモブ", look: "nav", run: function (id, p) { cycleMob(p, -1); } };
+const MOB_NEXT = { label: "次のモブ", look: "nav", run: function (id, p) { cycleMob(p, 1); } };
+const BUTTON_BLOCKS = {
+  normal: "Blue Concrete", on: "Green Concrete", hot: "Orange Concrete", nav: "Gray Concrete",
+  random: "Purple Concrete", info: "Black Concrete", back: "Red Concrete",
+  // 図鑑: レア度の色
+  common: "Gray Concrete", rare: "Blue Concrete", epic: "Purple Concrete", legendary: "Orange Concrete", mythic: "Yellow Concrete",
+};
+// 「戻る」で行くページ。ここにないページは最初の画面へ戻る
+const PAGE_PARENT = { level: "grow", limit: "grow", stats: "grow", trait: "grow", skill: "grow", dexmob: "dex" };
+const MOBLESS_PAGES = ["home", "mobs", "dex", "sortie", "record"];
+
+function mobIcon(m) { return "Caught Mob " + CFG.mobs[m.typeId].type.replace(/ /g, "_") + " Default"; }
+function canLimitBreak(m) { return shardNeed(m) > 0 && m.shards >= shardNeed(m); }
+function mobCountText(d) { return d.mobs.length + " / " + Object.keys(CFG.mobs).length + "種"; }
+// 図鑑の並び: レア度の高い順
+function dexList(d) {
+  const keys = Object.keys(CFG.mobs), rank = function (m) { return CFG.gacha.rarities[CFG.mobs[m.typeId].rarity].order * 100 - keys.indexOf(m.typeId); };
+  return d.mobs.slice().sort(function (a, b) { return rank(b) - rank(a); });
+}
+function dexStep(p, step) {
+  const list = dexList(p.d), i = list.findIndex(function (m) { return m.uid === p.sel; });
+  p.sel = list[(i + step + list.length) % list.length].uid;
+}
+// 長い一覧を分けて、最後に「次のページ」を付ける
+function pagedItems(p, list, make) {
+  const n = CFG.menu.mobsPerPage, pages = Math.max(1, Math.ceil(list.length / n));
+  p.menu.scroll = clamp(p.menu.scroll, 0, pages - 1);
+  const items = list.slice(p.menu.scroll * n, (p.menu.scroll + 1) * n).map(make);
+  if (pages > 1) {
+    items.push({ label: "次ページ " + (p.menu.scroll + 1) + "/" + pages, look: "nav", run: function (id, q) { q.menu.scroll = (q.menu.scroll + 1) % pages; } });
+  }
+  return items;
+}
 
 // 各ページは { title, note, items } を返す。items の並びがそのまま番号 1〜9 になる
 const PAGES = {
-  home: function () {
+  home: function (p, m) {
     return {
-      title: "育成メニュー", note: "番号ボタンを右クリック / チャットで番号入力",
+      title: "メニュー", note: m ? "番号を右クリック、またはチャットで番号" : "まずガチャでモブを仲間にしよう",
       items: [
-        { label: "モブを選ぶ", run: goPage("mobs") },
-        { label: "パーティ編成", run: goPage("party") },
-        { label: "レベルアップ", run: goPage("level") },
-        { label: "限界突破", run: goPage("limit") },
+        { label: "育成する", needMob: true, look: m && (m.statPoints > 0 || canLimitBreak(m)) ? "hot" : null, run: goPage("grow") },
+        { label: "モブを選ぶ", needMob: true, run: goPage("mobs") },
+        { label: "キャラ図鑑", needMob: true, run: goPage("dex") },
+        { label: "パーティ編成", needMob: true, run: goPage("party") },
+        { label: "出撃する", needMob: true, run: goPage("sortie") },
+        { label: "装備を強化", run: function (id) { openShopAt(id, "mpp_gear"); } },
+        { label: "戦績", run: goPage("record") },
+      ],
+    };
+  },
+  grow: function (p, m) {
+    return {
+      title: "育成する", note: "橙のボタンは今すぐ強化できます",
+      items: [
+        { label: "レベルアップ", look: m.lv < CFG.growth.maxLv && p.d.coins >= levelCost(m.lv) ? "hot" : null, run: goPage("level") },
+        { label: "限界突破", look: canLimitBreak(m) ? "hot" : null, run: goPage("limit") },
+        { label: "能力値を振る", look: m.statPoints > 0 ? "hot" : null, run: goPage("stats") },
         { label: "特性の変更", run: goPage("trait") },
-        { label: "能力値ステ振り", run: goPage("stats") },
         { label: "必殺技の変更", run: goPage("skill") },
-        { label: "装備とエンチャント", run: function (id) { openShopAt(id, "mpp_gear"); } },
+        MOB_PREV, MOB_NEXT,
       ],
     };
   },
   mobs: function (p) {
-    const n = CFG.menu.mobsPerPage, list = p.d.mobs;
-    const pages = Math.max(1, Math.ceil(list.length / n));
-    p.menu.scroll = clamp(p.menu.scroll, 0, pages - 1);
-    const items = list.slice(p.menu.scroll * n, (p.menu.scroll + 1) * n).map(function (m) {
-      return { label: mobTitle(m), on: m.uid === p.sel, run: function (id, q) { q.sel = m.uid; } };
-    });
-    if (pages > 1) {
-      items.push({ label: "ページ切替 " + (p.menu.scroll + 1) + "/" + pages, run: function (id, q) { q.menu.scroll = (q.menu.scroll + 1) % pages; } });
-    }
-    return { title: "モブを選ぶ", note: "所持 " + list.length + " / " + Object.keys(CFG.mobs).length + "種", items: items };
+    const list = p.d.mobs.slice().sort(function (a, b) { return mobPower(b) - mobPower(a); });
+    return {
+      title: "モブを選ぶ", note: "強い順 / 選択中をもう一度押すと育成へ",
+      items: pagedItems(p, list, function (m) {
+        return {
+          label: CFG.mobs[m.typeId].name, desc: "Lv" + m.lv + " 総合力 " + mobPower(m), icon: mobIcon(m), on: m.uid === p.sel,
+          run: function (id, q) {
+            if (q.sel === m.uid) return goPage("grow")(id, q);
+            q.sel = m.uid;
+            sound(id, "uiClick");
+          },
+        };
+      }),
+    };
+  },
+  dex: function (p) {
+    return {
+      title: "キャラ図鑑", note: "登録 " + mobCountText(p.d) + "\n色はレア度: 灰 青 紫 橙 黄 の順に珍しい",
+      items: pagedItems(p, dexList(p.d), function (m) {
+        const def = CFG.mobs[m.typeId];
+        return {
+          label: def.name, icon: mobIcon(m), look: def.rarity,
+          run: function (id, q) {
+            q.sel = m.uid;
+            goPage("dexmob")(id, q);
+          },
+        };
+      }),
+    };
+  },
+  dexmob: function (p, m) {
+    const def = CFG.mobs[m.typeId], no = Object.keys(CFG.mobs).indexOf(m.typeId) + 1, in1 = p.d.party1 === m.uid;
+    return {
+      title: "No." + no + " " + def.name, note: def.kind + " [" + CFG.gacha.rarities[def.rarity].name + "]\n" + def.desc,
+      items: [
+        { label: "育成する", run: goPage("grow") },
+        { label: in1 ? "編成中 (1体用)" : "相棒にする", on: in1, run: function (id) { p.d.party1 = m.uid; markDirty(id); sound(id, "uiClick"); } },
+        { label: "最大の強さ", on: p.menu.preview, desc: "Lv100 ★5 の強さを左に表示", run: function (id, q) { q.menu.preview = !q.menu.preview; } },
+        { label: "前のページ", look: "nav", run: function (id, q) { dexStep(q, -1); } },
+        { label: "次のページ", look: "nav", run: function (id, q) { dexStep(q, 1); } },
+        { label: "出撃 " + m.sorties + "回", look: "info" },
+        { label: "一緒に撃破 " + m.kills, look: "info" },
+      ],
+    };
   },
   party: function (p, m) {
     const d = p.d;
@@ -1845,30 +1963,53 @@ const PAGES = {
     return {
       title: "パーティ編成", note: "1体用: " + names([findMob(d, d.party1)].filter(Boolean)) + "\n2体用: " + names(two),
       items: [
-        { label: "1体用にセット", on: in1, run: function (id) { d.party1 = m.uid; markDirty(id); sound(id, "uiClick"); } },
-        { label: "1体用から外す", run: function (id) { if (in1) { d.party1 = null; markDirty(id); } } },
+        { label: in1 ? "1体用から外す" : "1体用に入れる", on: in1, run: function (id) { d.party1 = in1 ? null : m.uid; markDirty(id); sound(id, "uiClick"); } },
         {
-          label: "2体用に入れる", on: in2, run: function (id) {
-            if (in2) return;
-            if (d.party2.length >= 2) d.party2.shift();   // 満員なら先に入れた方と交代
-            d.party2.push(m.uid);
+          label: in2 ? "2体用から外す" : "2体用に入れる", on: in2, run: function (id) {
+            if (in2) d.party2 = d.party2.filter(function (u) { return u !== m.uid; });
+            else {
+              if (d.party2.length >= 2) d.party2.shift();   // 満員なら先に入れた方と交代
+              d.party2.push(m.uid);
+            }
             markDirty(id);
             sound(id, "uiClick");
           },
         },
-        { label: "2体用から外す", run: function (id) { d.party2 = d.party2.filter(function (u) { return u !== m.uid; }); markDirty(id); } },
         MOB_PREV, MOB_NEXT,
+        { label: "おすすめ編成", desc: "総合力の高い順に自動で組む", run: bestParty },
+      ],
+    };
+  },
+  sortie: function () {
+    const go = function (mode, n) { return function (id) { enterMode(id, mode, n); }; };
+    return {
+      title: "出撃する", note: "選ぶとすぐに戦闘場へ移動します",
+      items: [
+        { label: "FFA 1体", run: go("ffa1", 0) }, { label: "FFA 2体", run: go("ffa2", 0) },
+        { label: "ソロ 1体", run: go("solo", 1) }, { label: "ソロ 2体", run: go("solo", 2) },
+        { label: "1vs1 1体", run: go("duel", 1) }, { label: "1vs1 2体", run: go("duel", 2) },
+      ],
+    };
+  },
+  record: function (p) {
+    const d = p.d, info = function (t) { return { label: t, look: "info" }; };
+    return {
+      title: "戦績", note: "コイン " + d.coins + " / ガチャ石 " + d.gems,
+      items: [
+        { label: "順位を見る", desc: "上位10名をチャットに表示", run: function (id) { COMMANDS.rank(id); } },
+        info("レート " + d.rating), info("キル " + d.kills), info("デス " + d.deaths),
+        info("1vs1 " + d.wins + "勝"), info("ソロ Wave " + d.bestWave), info("図鑑 " + mobCountText(d)),
       ],
     };
   },
   level: function (p, m) {
-    const max = m.lv >= CFG.growth.maxLv;
+    const max = m.lv >= CFG.growth.maxLv, ok = !max && p.d.coins >= levelCost(m.lv);
     return {
-      title: "レベルアップ", note: max ? "最大レベルです" : "次のLvまで " + levelCost(m.lv) + "コイン (所持 " + p.d.coins + ") / 経験値 " + m.xp + "/" + xpNeed(m.lv),
+      title: "レベルアップ", note: max ? "最大レベルです" : "次のLv " + levelCost(m.lv) + "コイン (所持 " + p.d.coins + ")\n経験値 " + m.xp + " / " + xpNeed(m.lv),
       items: [
-        { label: "Lv +1", run: function (id) { levelUp(id, m, 1); } },
+        { label: "Lv +1", look: ok ? "hot" : null, run: function (id) { levelUp(id, m, 1); } },
         { label: "Lv +10", run: function (id) { levelUp(id, m, 10); } },
-        { label: "上げられるだけ", run: function (id) { levelUp(id, m, CFG.growth.maxLv); } },
+        { label: "上げるだけ上げる", run: function (id) { levelUp(id, m, CFG.growth.maxLv); } },
         MOB_PREV, MOB_NEXT,
       ],
     };
@@ -1876,41 +2017,41 @@ const PAGES = {
   limit: function (p, m) {
     const need = shardNeed(m);
     return {
-      title: "限界突破", note: need ? "★" + m.stars + " → ★" + (m.stars + 1) + "  欠片 " + m.shards + "/" + need : "★5 (最大)",
-      items: [{ label: "限界突破する", run: function (id) { limitBreak(id, m); } }, MOB_PREV, MOB_NEXT],
+      title: "限界突破", note: need ? "★" + m.stars + " → ★" + (m.stars + 1) + "  欠片 " + m.shards + " / " + need + "\n欠片はガチャで同じモブを引くと増えます" : "★5 (最大)",
+      items: [{ label: "限界突破する", look: canLimitBreak(m) ? "hot" : null, run: function (id) { limitBreak(id, m); } }, MOB_PREV, MOB_NEXT],
     };
   },
   trait: function (p, m) {
     const items = Object.keys(CFG.traits).map(function (k) {
       return { label: CFG.traits[k].name, desc: CFG.traits[k].desc, on: m.traitId === k, run: function (id) { setMobChoice(id, m, "traitId", k); } };
     });
-    items.push({ label: "[ランダム決定]", run: function (id) { setMobChoice(id, m, "traitId"); } }, MOB_PREV, MOB_NEXT);
+    items.push({ label: "[ランダム決定]", look: "random", run: function (id) { setMobChoice(id, m, "traitId"); } });
     return { title: "特性の変更", note: "選択中: " + CFG.traits[m.traitId].name + "\n" + CFG.traits[m.traitId].desc, items: items };
   },
   stats: function (p, m) {
     const step = p.menu.step, amount = step || m.statPoints;
     const items = STAT_KEYS.map(function (k) {
-      return { label: STAT_NAMES[k] + " +" + (step || "全部") + " (現在" + m.stats[k] + ")", run: function (id) { addStat(id, m, k, amount); } };
+      return { label: STAT_NAMES[k] + " +" + (step || "全部") + " (" + m.stats[k] + ")", run: function (id) { addStat(id, m, k, amount); } };
     });
     items.push(
-      { label: "振る量: " + (step || "全部"), run: function (id, q) { q.menu.step = step === 1 ? 10 : step === 10 ? 0 : 1; } },
-      { label: "[ランダム振り分け]", run: function (id) { randomStats(id, m); } },
-      { label: "リセット", run: function (id) { resetStats(id, m); } },
-      MOB_PREV, MOB_NEXT);
-    return { title: "能力値ステ振り", note: "残りポイント " + m.statPoints, items: items };
+      { label: "振る量: " + (step || "全部"), look: "nav", run: function (id, q) { q.menu.step = step === 1 ? 10 : step === 10 ? 0 : 1; } },
+      { label: "おすすめ振り", look: m.statPoints > 0 ? "hot" : null, run: function (id) { bestStats(id, m); } },
+      { label: "[ランダム振り分け]", look: "random", run: function (id) { randomStats(id, m); } },
+      { label: "リセット", look: "nav", run: function (id) { resetStats(id, m); } });
+    return { title: "能力値を振る", note: "残り " + m.statPoints + "ポイント  ( )内は振った数", items: items };
   },
   skill: function (p, m) {
     const items = Object.keys(CFG.skills).map(function (k) {
       return { label: CFG.skills[k].name, desc: CFG.skills[k].desc, on: m.skillId === k, run: function (id) { setMobChoice(id, m, "skillId", k); } };
     });
-    items.push({ label: "[ランダム決定]", run: function (id) { setMobChoice(id, m, "skillId"); } }, MOB_NEXT);
+    items.push({ label: "[ランダム決定]", look: "random", run: function (id) { setMobChoice(id, m, "skillId"); } });
     return { title: "必殺技の変更", note: "選択中: " + CFG.skills[m.skillId].name + "\n" + CFG.skills[m.skillId].desc, items: items };
   },
 };
 
 function currentPage(p) {
   const m = selectedMob(p);
-  if (!m && p.menu.page !== "home" && p.menu.page !== "mobs") p.menu.page = "home";
+  if (!m && MOBLESS_PAGES.indexOf(p.menu.page) < 0) p.menu.page = "home";
   return PAGES[p.menu.page](p, m);
 }
 
@@ -1930,14 +2071,14 @@ function chooseFacing(pos, dir) {
   return free || axes[0];
 }
 
-function openMenu(id) {
+function openMenu(id, page) {
   const p = PL[id];
   if (!p || (BUILD && BUILD.by === id)) return;
   if (p.b) return tell(id, "出撃中は育成メニューを開けません。!lobby で戻ってから使ってください。", COL.bad);
   closeMenu(id);
   const pos = api.getPosition(id);
   const f = chooseFacing(pos, api.getPlayerFacingInfo(id).dir);
-  p.menu = { page: "home", scroll: 0, step: 1, announce: true, anchor: pos, f: f, ui: null };
+  p.menu = { page: page || "home", scroll: 0, step: 1, preview: false, announce: true, anchor: pos, f: f, ui: null };
   api.setCameraDirection(id, [f[0], 0, f[1]]);
   p.menu.ui = safe("menuMeshes", function () { return createMenuMeshes(id, p.menu); }) || null;
   if (!p.menu.ui) {
@@ -1947,6 +2088,7 @@ function openMenu(id) {
   if (p.menu.ui) showLabels(id, false);
   sound(id, "rpgBookOpen");
   renderMenu(id);
+  updateHud(id);
 }
 
 function closeMenu(id) {
@@ -1954,6 +2096,7 @@ function closeMenu(id) {
   if (p && p.menu) {
     if (p.menu.ui) showLabels(id, true);
     p.menu = null;
+    if (api.playerIsInGame(id)) updateHud(id);
   }
   removeModel(id);
   removeGroup("menu:" + id);
@@ -1970,21 +2113,39 @@ function panelSize(menu, w, h, d) { return menu.f[0] !== 0 ? [d, h, w] : [w, h, 
 // パネル内の配置 (中心からの 右, 上)。左がモブの情報と本物のモブ、右が2列のボタン
 const MENU_LINES = {
   // 名前: [右, 上, 使える幅, 最大の文字サイズpx]
-  title: [0.8, 1.25, 2.8, 34], note0: [0.8, 1.02, 2.9, 24], note1: [0.8, 0.86, 2.9, 24],
-  name: [-1.52, 1.25, 1.5, 28], trait: [-1.52, 1.05, 1.5, 22], skill: [-1.52, 0.88, 1.5, 22],
-  hp: [-1.52, 0.66, 1.5, 24], atk: [-1.52, 0.46, 1.5, 24], def: [-1.52, 0.26, 1.5, 24], spd: [-1.52, 0.06, 1.5, 24],
+  title: [0.81, 1.34, 2.9, 42], note0: [0.81, 1.08, 2.95, 28], note1: [0.81, 0.9, 2.95, 28],
+  name: [-1.58, 1.34, 1.55, 34], rank: [-1.58, 1.13, 1.55, 28], power: [-1.58, 0.95, 1.55, 28], style: [-1.58, 0.77, 1.55, 26],
 };
-const BTN = { w: 1.42, h: 0.34, left: 0.05, colGap: 1.5, top: 0.58, rowGap: 0.42 };
+// 能力値は「数字」と「ゲージ」を別の列にして縦をそろえる
+STAT_KEYS.forEach(function (k, i) {
+  MENU_LINES[k] = [-2.04, 0.54 - i * 0.18, 0.66, 28];
+  MENU_LINES[k + "Bar"] = [-1.26, 0.54 - i * 0.18, 0.92, 28];
+});
+const BTN = { w: 1.46, left: 0.04, colGap: 1.54, top: 0.74, area: 2.2, maxGap: 0.56, fill: 0.84 };
 const MENU_MESHES = 1 + 20 + Object.keys(MENU_LINES).length;
+
+// 項目が少ないページほどボタンを大きくする。左上から右へ 1 2 / 3 4 と並び、「戻る」(9) は最後の段の右
+function buttonSpot(i, rows) {
+  const gap = Math.min(BTN.maxGap, BTN.area / rows), col = i === 9 ? 1 : i % 2, row = i === 9 ? rows - 1 : Math.floor(i / 2);
+  return { r: BTN.left + col * BTN.colGap, u: BTN.top - gap / 2 - row * gap, h: gap * BTN.fill };
+}
+function buttonRows(count) { return Math.ceil((count + 1) / 2); }
+
+// 文字はボタンより手前にある分だけ外側へずれて見えるので、目の位置を基準に内側へ寄せる
+const TEXT_NEAR = 0.25;
+function textPos(menu, r, u) {
+  const C = CFG.menu, k = (C.dist - TEXT_NEAR) / (C.dist - 0.08), eyeU = 1.6 - C.centerY;
+  return panelPos(menu, r * k, eyeU + (u - eyeU) * k - C.tagUp + 0.05, TEXT_NEAR);
+}
 
 // 失敗したら null (呼び出し側がグループごと削除する)
 function createMenuMeshes(id, menu) {
   const C = CFG.menu, group = "menu:" + id;
   if (meshCount("menu:") + MENU_MESHES > C.meshBudget) return null;
   let ok = true;
-  const add = function (type, opts, r, u, near) {
+  const add = function (type, opts, pos) {
     if (!ok) return null;
-    const e = makeMesh(group, type, opts, panelPos(menu, r, u, near));
+    const e = makeMesh(group, type, opts, pos);
     if (e === null) { ok = false; return null; }
     // 先に全員 (後から来る人も含む) へ非表示にしてから、本人だけ表示に戻す
     api.setTargetedPlayerSettingForEveryone(e, "canSee", false, true);
@@ -1992,26 +2153,21 @@ function createMenuMeshes(id, menu) {
     return e;
   };
   const block = function (name, r, u, near, w, h, d) {
-    return add("BloxdBlock", { blockName: name, size: panelSize(menu, w, h, d) }, r, u, near);
+    return add("BloxdBlock", { blockName: name, size: panelSize(menu, w, h, d) }, panelPos(menu, r, u, near));
   };
-  // 文字だけを出す見えない箱。文字の中心が (r, u) に来るように tagUp だけ下に置く
-  // ボタンより手前にある分だけ外側へずれて見えるので、目の位置を基準に内側へ寄せる
+  // 文字だけを出す見えない箱
   const text = function (r, u) {
-    const k = (C.dist - 0.25) / (C.dist - 0.08), eyeU = 1.6 - C.centerY;
-    r *= k;
-    u = eyeU + (u - eyeU) * k;
-    const e = add("Box", { width: 0.1, height: 0.1, depth: 0.1, diffuseColor: [0, 0, 0] }, r, u - C.tagUp + 0.05, 0.25);
+    const e = add("Box", { width: 0.1, height: 0.1, depth: 0.1, diffuseColor: [0, 0, 0] }, textPos(menu, r, u));
     if (e !== null) api.setOtherEntitySetting(id, e, "opacity", 0);
     return e;
   };
-  const ui = { lines: {}, buttons: [], labels: [], blocks: [] };
+  const ui = { lines: {}, buttons: [], labels: [], looks: [], shown: [], rows: 0 };
   block("Black Concrete", 0, 0, 0, C.width, C.height, 0.06);                          // 背面
   for (const k in MENU_LINES) ui.lines[k] = text(MENU_LINES[k][0], MENU_LINES[k][1]);
-  for (let i = 0; i < 10; i++) {    // 0〜8 = 番号1〜9、9 = 番号0 (戻る)
-    const r = BTN.left + Math.floor(i / 5) * BTN.colGap, u = BTN.top - (i % 5) * BTN.rowGap;
-    ui.blocks.push(i === 9 ? "Red Concrete" : "Blue Concrete");
-    ui.buttons.push(block(ui.blocks[i], r, u, 0.08, BTN.w, BTN.h, 0.08));
-    ui.labels.push(text(r, u));
+  for (let i = 0; i < 10; i++) {    // 0〜8 = 番号1〜9、9 = 番号0 (戻る)。大きさと色は renderMenu が決める
+    const at = buttonSpot(i, 5);
+    ui.buttons.push(block("Blue Concrete", at.r, at.u, 0.08, BTN.w, at.h, 0.08));
+    ui.labels.push(text(at.r, at.u));
   }
   return ok ? ui : null;
 }
@@ -2079,20 +2235,36 @@ function renderModel(id, menu, m) {
 }
 
 // 幅 width (ブロック) に収まる文字サイズで名札を作る。半角は全角の0.55倍で数える
-function tagInfo(text, color, bg, width, maxPx) {
-  let len = 0;
+function tagInfo(text, color, bg, width, maxPx, icon) {
+  let len = icon ? 1.6 : 0;
   for (const ch of text) len += ch.charCodeAt(0) < 256 ? 0.55 : 1;
   const px = clamp(Math.floor(width / (Math.max(1, len) * CFG.menu.charW)), 10, maxPx);
-  return {
-    backgroundColor: bg || "rgba(0, 0, 0, 0)",
-    content: [{ str: text, style: { color: color, fontSize: px + "px", fontWeight: 700 } }],
-    healthbar: { display: "never" },
-  };
+  const content = [{ str: text, style: { color: color, fontSize: px + "px", fontWeight: 700 } }];
+  if (icon) content.unshift({ icon: icon, style: { fontSize: Math.round(px * 1.3) + "px" } });
+  return { backgroundColor: bg || "rgba(0, 0, 0, 0)", content: content, healthbar: { display: "never" } };
 }
 
 function statGauge(value, max) {
   const n = clamp(Math.round(value / max * 8), 1, 8);
   return "■".repeat(n) + "□".repeat(8 - n);
+}
+
+// パネル左側の文字。preview = 最大まで育てたときの強さ
+function mobLines(m, preview) {
+  if (!m) return { name: ["モブ未所持", COL.white], rank: ["ガチャで仲間にしよう", COL.white] };
+  const def = CFG.mobs[m.typeId], r = CFG.gacha.rarities[def.rarity];
+  const v = preview ? Object.assign({}, m, { lv: CFG.growth.maxLv, stars: CFG.growth.maxStars }) : m, stats = getMobStats(v);
+  const text = {
+    name: [def.name, r.color],
+    rank: ["Lv" + v.lv + " " + "★".repeat(v.stars) + "☆".repeat(CFG.growth.maxStars - v.stars), COL.gold],
+    power: [(preview ? "最大の総合力 " : "総合力 ") + mobPower(v), preview ? COL.ok : COL.white],
+    style: [CFG.traits[m.traitId].name + " / " + CFG.skills[m.skillId].name, COL.info],
+  };
+  for (const k of STAT_KEYS) {
+    text[k] = [STAT_NAMES[k] + " " + stats[k], STAT_COLORS[k]];
+    text[k + "Bar"] = [statGauge(stats[k], CFG.growth.barMax[k]), STAT_COLORS[k]];
+  }
+  return text;
 }
 
 function renderMenu(id) {
@@ -2101,7 +2273,7 @@ function renderMenu(id) {
   const menu = p.menu, page = currentPage(p), m = selectedMob(p);
   if (menu.announce) {
     menu.announce = false;
-    tell(id, "--- " + page.title + " ---\n" + page.items.map(function (it, i) { return (i + 1) + ": " + it.label + (it.desc ? " - " + it.desc : ""); }).join("\n") +
+    tell(id, "--- " + page.title + " ---\n" + page.items.map(function (it, i) { return (it.look === "info" ? "" : (i + 1) + ": ") + it.label + (it.desc ? " - " + it.desc : ""); }).join("\n") +
       "\n0: " + (menu.page === "home" ? "閉じる" : "戻る"), COL.info);
   }
   if (!menu.ui) {   // メッシュなし: チャットで現在の状態だけ伝える
@@ -2109,35 +2281,32 @@ function renderMenu(id) {
     return;
   }
   safe("renderMenu", function () {
-    const note = page.note.split("\n"), text = { title: [page.title, COL.gold], note0: [note[0], COL.info], note1: [note[1], COL.info] };
-    if (m) {
-      const r = CFG.gacha.rarities[CFG.mobs[m.typeId].rarity], stats = getMobStats(m);
-      text.name = [mobTitle(m), r.color];
-      text.trait = ["[" + r.name + "] 特性 " + CFG.traits[m.traitId].name, COL.white];
-      text.skill = ["必殺技 " + CFG.skills[m.skillId].name, COL.white];
-      for (const k of STAT_KEYS) text[k] = [STAT_NAMES[k] + " " + stats[k] + " " + statGauge(stats[k], CFG.growth.barMax[k]), STAT_COLORS[k]];
-    } else {
-      text.name = ["モブ未所持", COL.white];
-      text.trait = ["中央のガチャで仲間にしよう", COL.white];
-    }
+    const note = page.note.split("\n");
+    const text = Object.assign(mobLines(m, menu.preview), { title: [page.title, COL.gold], note0: [note[0], COL.white], note1: [note[1], COL.white] });
     for (const k in MENU_LINES) {
       const t = text[k];
       api.setOtherEntitySetting(id, menu.ui.lines[k], "nameTagInfo", t && t[0] ? tagInfo(t[0], t[1], null, MENU_LINES[k][2], MENU_LINES[k][3]) : BLANK_TAG);
     }
     renderModel(id, menu, m);
 
-    menu.ui.buttons.forEach(function (e, i) {
-      const item = i === 9 ? { label: menu.page === "home" ? "閉じる" : "戻る" } : page.items[i];
-      const color = i === 9 ? "Red Concrete" : item && item.on ? "Green Concrete" : "Blue Concrete";     // 選択中は緑
-      if (menu.ui.blocks[i] !== color) {
-        menu.ui.blocks[i] = color;
-        api.updateMeshEntity(e, "BloxdBlock", { blockName: color, size: panelSize(menu, BTN.w, BTN.h, 0.08) });
+    const ui = menu.ui, rows = buttonRows(page.items.length), moved = ui.rows !== rows;
+    ui.rows = rows;
+    ui.buttons.forEach(function (e, i) {
+      const item = i === 9 ? { label: menu.page === "home" ? "閉じる" : "戻る", look: "back" } : page.items[i];
+      const look = !item ? ui.looks[i] : item.on ? "on" : item.look || "normal", at = buttonSpot(i, rows);
+      if (item && (moved || ui.looks[i] !== look || !ui.shown[i])) {
+        ui.looks[i] = look;
+        reshapeMesh(e, "BloxdBlock", { blockName: BUTTON_BLOCKS[look], size: panelSize(menu, BTN.w, at.h, 0.08) });
+        placeMesh(e, panelPos(menu, at.r, at.u, 0.08));
+        placeMesh(ui.labels[i], textPos(menu, at.r, at.u));
       }
-      api.setOtherEntitySettings(id, e, item
-        ? { canSee: true, interactable: true, interactionPrompt: item.label }
-        : { canSee: false, interactable: false, interactionPrompt: null });
-      api.setOtherEntitySetting(id, menu.ui.labels[i], "nameTagInfo",
-        item ? tagInfo((i === 9 ? 0 : i + 1) + " " + item.label, COL.white, "rgba(0, 0, 0, 0.35)", BTN.w - 0.12, 28) : BLANK_TAG);
+      ui.shown[i] = !!item;
+      const press = !!item && look !== "info";
+      api.setOtherEntitySettings(id, e, { canSee: !!item, interactable: press, interactionPrompt: press ? item.label : null });
+      api.setOtherEntitySetting(id, ui.labels[i], "nameTagInfo", item
+        ? tagInfo((look === "info" ? "" : (i === 9 ? 0 : i + 1) + ". ") + item.label, look === "info" ? COL.info : COL.white,
+          look === "info" ? null : "rgba(0, 0, 0, 0.35)", BTN.w - 0.14, 38, item.icon)
+        : BLANK_TAG);
     });
   });
 }
@@ -2150,13 +2319,12 @@ function pressMenu(id, number) {
       sound(id, "rpgBookClose");
       return closeMenu(id);
     }
-    p.menu.page = "home";
-    p.menu.announce = true;
+    goPage(PAGE_PARENT[p.menu.page] || "home")(id, p);
     return renderMenu(id);
   }
   const page = currentPage(p), item = page.items[number - 1];
-  if (!item) return tell(id, "その番号はありません", COL.bad);
-  if (!selectedMob(p) && p.menu.page === "home" && number <= 7) {
+  if (!item || !item.run) return tell(id, "その番号はありません", COL.bad);
+  if (item.needMob && !selectedMob(p)) {
     return tell(id, "まずガチャでモブを仲間にしましょう (!gacha)", COL.info);
   }
   item.run(id, p);
@@ -2177,7 +2345,9 @@ function updateHud(id) {
   const where = p.mode ? CFG.modes[p.mode].name : p.area ? CFG.areas[p.area].name : "フィールド";
   const h = playerMode(id);
   const extra = (h && h.hud && safe("hudLines", function () { return h.hud(id); })) || [];
-  const lines = p.b ? [
+  const lines = p.menu && p.menu.ui ? [    // メニュー中は文字が重ならないよう最小限にする
+    ["コイン " + d.coins + "  ガチャ石 " + d.gems, COL.white],
+  ] : p.b ? [
     [where, COL.gold],
     ["コイン " + d.coins + "  ガチャ石 " + d.gems, COL.white],
     ["武器T" + d.weaponTier + "  防具T" + d.armorTier, "#ffb066"],
@@ -2226,10 +2396,14 @@ function updateBoard(id) {
 const COMMANDS = {
   help: function (id) {
     tell(id, "!play 1 / 2 / duel / solo 出撃 / !duel 1 または 2 / !solo 1 または 2 / !lobby 帰還 / !rank 順位", COL.info);
-    tell(id, "!menu 育成メニュー / !close 閉じる / !gacha 1回 / !gacha10 10連 / !event イベント (!event 10 で10連) / !gear 装備強化 / !enchant エンチャント", COL.info);
+    tell(id, "!menu 育成メニュー / !dex キャラ図鑑 / !close 閉じる / !gacha 1回 / !gacha10 10連 / !event イベント (!event 10 で10連) / !gear 装備強化 / !enchant エンチャント", COL.info);
     if (isAdmin(id)) tell(id, "管理者: !buildworld [エリア名] / !addcoins 数 / !addgems 数", COL.dim);
   },
   menu: function (id) { openMenu(id); },
+  dex: function (id) {
+    if (!selectedMob(PL[id])) return tell(id, "まずガチャでモブを仲間にしましょう (!gacha)", COL.info);
+    openMenu(id, "dex");
+  },
   close: function (id) { closeMenu(id); },
   gacha: function (id) { doGacha(id, "normal", 1, "coins"); },
   gacha10: function (id) { doGacha(id, "normal", 10, "coins"); },
@@ -2453,6 +2627,8 @@ function startBattle(id, count) {
   const party = getParty(id, count).map(function (m) {
     return { mob: m, stats: getMobStats(m), eid: null, downUntil: now + 300, cdUntil: 0, bar: 1 };
   });
+  for (const s of party) s.mob.sorties++;
+  markDirty(id);
   const passive = { hp: 0, deal: 0, take: 0 };
   for (const s of party) for (const k in passive) passive[k] += s.stats.passive[k];
   p.b = {
@@ -2466,6 +2642,13 @@ function startBattle(id, count) {
   safe("slot", function () { api.setSelectedInventorySlotI(id, CFG.slots.weapon); });
   healFull(id);
   updateHud(id);
+}
+
+// 図鑑の記録。いま連れている相棒全員に付ける
+function countKill(id) {
+  const b = PL[id] && PL[id].b;
+  if (b) for (const s of b.party) s.mob.kills++;
+  markDirty(id);
 }
 
 const BATTLE_EFFECTS = ["Speed", "Jump Boost", "Damage", "Slowness"];
@@ -2980,6 +3163,7 @@ function makeFfaMode(modeKey, count) {
       const k = PL[killer], killerName = api.getEntityName(killer);
       tell(id, killerName + " に倒されました。" + CFG.battle.respawnSecs + "秒後に復活します。", COL.bad);
       k.d.kills++;
+      countKill(killer);
       k.b.streak++;
       giveReward(killer, { coins: R.coins + bounty, gems: R.gems, xp: R.xp }, name + " を撃破" + (bounty ? " (賞金首ボーナス " + bounty + "込み)" : ""));
       bigText(killer, k.b.streak + "連勝", 900);
@@ -3143,7 +3327,10 @@ registerMode("duel", {
     if (!inFight(id)) return;
     const winner = rivalOf(id);
     PL[id].d.deaths++;
-    if (PL[winner]) PL[winner].d.kills++;
+    if (PL[winner]) {
+      PL[winner].d.kills++;
+      countKill(winner);
+    }
     duelFinish(winner, "撃破");
   },
   onRevive: function (id) { toLobby(id); },
@@ -3193,6 +3380,7 @@ function addSoloReward(id, r, label) {
 function soloKill(id, u) {
   const p = PL[id];
   if (!p.solo) return;
+  countKill(id);
   const r = soloReward(p.solo.wave, u.boss);
   burst([u.pos[0], u.pos[1] + 0.8, u.pos[2]], r.gems ? [150, 220, 255] : [255, 215, 90], u.boss ? 60 : 16, 0.3, "glint");
   addSoloReward(id, r, u.boss ? "ボス " + u.name + " を撃破" : null);

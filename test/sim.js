@@ -165,14 +165,23 @@ function makeWorld() {
     createEnchantmentAttributesForItem: (n) => { itemOk(n); return w.enchantResult || { customAttributes: { enchantmentTier: "Tier 5", enchantments: { Damage: 2, "Attack Speed": 1, Protection: 2 } } }; },
   };
   for (const k in impl) if (k !== "ownerDbId") assert(API.has(k), "mock has non-official api " + k);
-  w.api = new Proxy(impl, { get: (t, k) => { if (!(k in t)) throw new Error("API not official or not mocked: " + String(k)); w.calls[k] = (w.calls[k] || 0) + 1; return t[k]; } });
+  w.api = new Proxy(impl, { get: (t, k) => { if (!(k in t)) throw new Error("API not official or not mocked: " + String(k)); w.calls[k] = (w.calls[k] || 0) + 1;
+    // 本家は読み込んだ地形が多すぎると、2秒間すべての API を止める
+    if (typeof t[k] === "function" && w.blockedUntil > w.now) return () => { w.blockedCalls++; throw new Error("ApiError: " + k + " failed to run, too many chunks are loaded. You must wait 2s before using api."); };
+    return t[k]; } });
+  w.chunkStep = () => {
+    if (!w.chunkMax) return; const c = w.chunks = w.chunks || new Map();
+    for (const p of Object.values(w.players)) for (let x = -2; x <= 2; x++) for (let y = -2; y <= 2; y++) for (let z = -2; z <= 2; z++) c.set([Math.floor(p.pos[0] / 32) + x, Math.floor(p.pos[1] / 32) + y, Math.floor(p.pos[2] / 32) + z].join(), w.now + w.chunkKeep);
+    for (const [k, at] of c) if (at < w.now) c.delete(k);
+    w.chunkPeak = Math.max(w.chunkPeak || 0, c.size); if (c.size > w.chunkMax && !(w.blockedUntil > w.now)) { w.blockedUntil = w.now + 2000; w.blocks2 = (w.blocks2 || 0) + 1; }
+  };
 
   w.load = () => {
     const ctx = { api: w.api, console, Math };
     w.g = vm.createContext(ctx);
     w.g.seededRandom = seededRandom; vm.runInContext("Math.random = seededRandom; delete globalThis.seededRandom;", w.g);
     vm.runInContext(src + "\n;globalThis.T={CFG,PL,MESH,MODELS,LABELS,ROOMS,roomPlayers,building:()=>!!BUILD,CFG_M:CFG.menu,FIX,MODE_HANDLERS,PLANS,COMMANDS,UNITS,DUEL,CFG_B:CFG.battle,planner,getMobStats,getParty,registerMode,grantMob,rollRarity,rollMob,currentEvent,newData,packData,unpackData,findMob,doGacha,openMenu,renderMenu,mobPower,countKill,pressMenu,givePlayerGear,toWorld,areaAt,PAGES,levelCost,addCoins,limitBreak,savePlayer,toLobby,useSkill,updateRank,getRank,skillDamage,soloWaveList,xpNeed,giveMobXp,hostilesOf,SKILL_FX};", ctx);
-    w.T = ctx.T; w.T.CFG.menu.jobsPerTick = w.menuJobs || 999; w.T.CFG.build.auto = !!w.autoBuild; return w;
+    w.T = ctx.T; w.T.CFG.menu.jobsPerTick = w.menuJobs || 999; w.T.CFG.build.auto = !!w.autoBuild; if (!w.slowBuild) w.T.CFG.build.restTicks = 2; return w;
   };
   // 本家AIの代わり: 指示された相手へ歩き、近ければ「本家の攻撃」も試みる (二重ダメージ防止の確認用)
   w.stepWorld = () => {
@@ -189,7 +198,7 @@ function makeWorld() {
       if (p.hp <= 0 && p.opts.autoRespawn && w.now - p.diedAt >= p.opts.secsToRespawn * 1000) { const r = cb("onRespawnRequest", id); p.hp = maxHp(id); p.pos = r ? [...r] : [0, 0, 0]; }
     }
   };
-  w.tick = (n) => { for (let i = 0; i < n; i++) { w.now += 50; w.setThisTick = 0; w.g.tick(50); w.stepWorld(); } };
+  w.tick = (n) => { for (let i = 0; i < n; i++) { w.now += 50; w.setThisTick = 0; w.chunkStep(); w.g.tick(50); w.stepWorld(); } };
   w.join = (name) => { const id = "p_" + name; w.players[id] = { name, hp: 100, all: {}, per: {}, pos: [500, 90, 500], dir: [0, 0, -1], slots: {}, opts: {}, shop: {}, held: 0 }; for (const e of Object.values(w.mesh).concat(Object.values(w.mobs), Object.values(w.players))) e.per[id] = Object.assign({}, e.all); w.g.onPlayerJoin(id); return id; };
   w.leave = (id) => { w.g.onPlayerLeave(id, false); delete w.players[id]; };
   w.say = (id, t) => w.g.onPlayerChat(id, t, "all");
@@ -293,6 +302,26 @@ const tests = {
     const o = w.join("owner"); w.tick(20); assert(!w.T.building()); w.tick(150); assert(w.T.building()); assert(bl() > 0 && bl() < all, "途中 " + bl()); w.leave(o); w.tick(700); assert(!w.T.building()); const half = bl(); assert(half < all);
     const o2 = w.join("owner"); w.tick(60); assert(w.T.building()); w.load(); w.tick(80); assert(w.T.building(), "コードを保存し直しても続く"); let n = 0; while (w.T.building() && n++ < 5000) w.tick(1); assert.strictEqual(bl(), all); assert.strictEqual(w.T.areaAt(w.players[o2].pos), "lobby");
     w.leave(o2); w.join("owner"); w.tick(100); assert(!w.T.building(), "完成後は建て直さない"); w.noErrors();
+  },
+
+  "建築: 地形の読み込み上限で API が止まっても、待って続きから建つ": () => {
+    // 前の地形が残る時間を変えて、余裕があるとき / 何度も止められるときの両方を確かめる
+    for (const [keep, hit] of [[3000, false], [14000, true]]) {
+      const w = makeWorld(); w.slowBuild = w.autoBuild = true; w.chunkMax = 260; w.chunkKeep = keep; w.blockedCalls = 0; w.load(); const o = w.join("owner"); w.tick(60); assert(w.T.building());
+      let n = 0; while (w.T.building() && n++ < 15000) w.tick(1); assert(!w.T.building()); assert.strictEqual(Object.keys(JSON.parse(w.lobbyDb.mpp_built_v1)).length, 22); assert.strictEqual(!!w.blocks2, hit); assert(w.blockedCalls <= (w.blocks2 || 0) * 3, "止まっている間に呼びすぎ " + w.blockedCalls + "/" + w.blocks2);
+      console.log("    全部屋 " + (n / 20).toFixed(0) + "秒, 停止 " + (w.blocks2 || 0) + "回, 地形の最大 " + w.chunkPeak); w.tick(40); assert.strictEqual(w.T.areaAt(w.players[o].pos), "lobby"); w.noErrors();
+    }
+  },
+
+  "API停止中: 参加、退出、チャット、攻撃、右クリックで落ちず、あとで復帰する": () => {
+    const w = arena(["a", "b"]), [a, b] = w.ids, T = w.T; w.blockedCalls = 0; w.say(a, "!play 1"); w.say(b, "!play 1"); w.tick(70); w.d(b).coins = 777; T.addCoins(b, 1);
+    const p = w.join("pre"); w.d(p).coins = 4321; T.addCoins(p, 1); w.leave(p); assert.strictEqual(JSON.parse(w.db.pre.mpp_data_v1).coins, 4322);
+    w.blockedUntil = w.now + 2000; const late = w.join("pre"); w.g.onPlayerAltAction(a, undefined, undefined, undefined, "Air", null); w.say(a, "!lobby"); assert.strictEqual(w.damage(a, b, 5), false); w.leave(b);
+    w.tick(120); assert(T.PL[late], "止まっている間に来た人も準備される"); assert.strictEqual(w.d(late).coins, 4322, "データを失わない"); assert.strictEqual(T.areaAt(w.players[late].pos), "lobby"); assert(!T.PL[b]); const nb = w.join("b"); assert.strictEqual(w.d(nb).coins, 778, "停止中に抜けた人の進行も残る"); w.tick(40); assert.strictEqual(JSON.parse(w.db.b.mpp_data_v1).coins, 778); w.say(a, "!lobby"); assert.strictEqual(T.PL[a].mode, null); w.tick(120); assert.strictEqual(Object.keys(w.mobs).length, 0); w.consistent(); w.noErrors();
+  },
+
+  "メニュー: チャットに一覧を出さず、効果はボタンの案内に出す": () => {
+    const w = arena(["a"]), [a] = w.ids, T = w.T; w.chat.length = 0; w.say(a, "!menu"); T.PL[a].menu.page = "trait"; T.renderMenu(a); w.tick(3); assert(!w.chat.some((x) => /---|\d: /.test(x[1])), JSON.stringify(w.chat)); assert(/攻撃/.test(w.mesh[T.PL[a].menu.ui.buttons[0]].per[a].interactionPrompt)); assert(/%/.test(w.mesh[T.PL[a].menu.ui.buttons[0]].per[a].interactionPrompt)); w.noErrors();
   },
 
   "建築: setBlockRect の上限を超えない。上限が下がっても割って完成する": () => {

@@ -66,8 +66,9 @@ const CFG = {
   areaMargin: 9,      // 現在地判定で外側に広げる幅
   voidDepth: 12,      // 床からこれだけ落ちたらロビーへ戻す
 
+  // restTicks: 次のエリアへ移る前の待ち時間。短いと地形の読み込みが上限を超えて、本家に止められる
   // auto: 管理者が入ったとき、未建築の部屋があれば自動で全部建てる
-  build: { auto: true, opsPerTick: 10, maxRect: [16, 8, 16], maxBlocks: 256, viewHeight: 15, stallTicks: 600 },
+  build: { auto: true, opsPerTick: 10, maxRect: [16, 8, 16], maxBlocks: 256, viewHeight: 15, stallTicks: 600, restTicks: 100, maxRestTicks: 600 },
 
   modes: {
     ffa1: { name: "自由乱闘 ソロ (1体)", area: "ffa1", party: 1 },
@@ -284,11 +285,48 @@ function int(v, def, lo, hi) {
 }
 function later(ms, fn) { TIMERS.push({ at: api.now() + ms, fn: fn }); }
 
+// 地形の読み込みが上限を超えると、本家は約2秒間すべての API を止める。その間は何も呼ばずに待つ
+let apiWait = 0;          // 残りtick
+let missedLeave = false;  // 止まっている間に抜けた人がいるかもしれない
+function noteApiLimit(e) {
+  const text = String(e && e.message ? e.message : e);
+  if (!/too many chunks|before using api/i.test(text)) return false;
+  if (apiWait > 0) return true;
+  const secs = /wait (\d+(?:\.\d+)?) ?s/i.exec(text);
+  apiWait = Math.ceil((secs ? Number(secs[1]) : 2) * 20) + 10;
+  if (BUILD) BUILD.wait = BUILD.rest = Math.min(CFG.build.maxRestTicks, BUILD.rest * 2);   // 建築の移動が速すぎた
+  return true;
+}
+function apiReady() {
+  if (apiWait > 0) return false;
+  try {
+    api.now();
+    return true;
+  } catch (e) {
+    if (!noteApiLimit(e)) throw e;
+    return false;
+  }
+}
+// API が止まっている間のコールバックは fallback を返す
+function guarded(fallback, fn) {
+  return function () {
+    if (apiWait > 0) return fallback;
+    try {
+      return fn.apply(null, arguments);
+    } catch (e) {
+      if (!noteApiLimit(e)) throw e;
+      return fallback;
+    }
+  };
+}
+
 // 1か所の失敗で全体を止めない。同じエラーは1回だけログに出す
 function safe(label, fn) {
+  if (apiWait > 0) return undefined;
   try {
     return fn();
   } catch (e) {
+    if (noteApiLimit(e)) return undefined;
     const key = label + ":" + (e && e.message ? e.message : e);
     if (!errorSeen[key]) {
       errorSeen[key] = true;
@@ -546,15 +584,17 @@ function unpackData(raw) {
 
 function loadPlayer(id) {
   const p = {
-    d: null, canSave: true, dirtyAt: 0, area: null, mode: null, room: null, menu: null, sel: null,
+    d: null, dbId: null, canSave: true, dirtyAt: 0, area: null, mode: null, room: null, menu: null, sel: null,
     lastAlt: 0, gachaUntil: 0, show: null, gateUntil: 0, hudSig: "", boardSig: "",
     b: null,                       // 出撃中だけある戦闘状態 (startBattle)
     solo: null, queue: 0, quitAt: 0, callUntil: 0, outSecs: 0,
   };
   let raw = null;
   try {
-    raw = api.getPlayerDbValue(id, CFG.save.key);
+    p.dbId = api.getPlayerDbId(id);
+    raw = UNSAVED[p.dbId] || api.getPlayerDbValue(id, CFG.save.key);
   } catch (e) {
+    if (noteApiLimit(e)) throw e;        // 一時的に止まっているだけなので、あとで読み直す
     // 読めなかったときに初期値で上書きすると消えてしまうので、このセッションは保存しない
     p.canSave = false;
     tell(id, "セーブデータを読み込めませんでした。今回の進行は保存されません。入り直してください。", COL.bad);
@@ -571,6 +611,10 @@ function loadPlayer(id) {
   if (!p.d) p.d = newData();
   if (p.d.mobs.length) p.sel = p.d.party1 || p.d.mobs[0].uid;
   PL[id] = p;
+  if (UNSAVED[p.dbId]) {
+    p.dirtyAt = 1;         // 次の保存の機会に書き込む
+    delete UNSAVED[p.dbId];
+  }
   return p;
 }
 
@@ -579,11 +623,18 @@ function markDirty(id) {
   if (p && !p.dirtyAt) p.dirtyAt = api.now();
 }
 
+const UNSAVED = {};       // DB ID -> 退出後で書けなかったセーブデータ
 function savePlayer(id) {
   const p = PL[id];
   if (!p || !p.canSave) return;
   safe("save", function () {
-    api.setPlayerDbValue(id, CFG.save.key, packData(p.d));
+    const data = packData(p.d);
+    try {
+      api.setPlayerDbValue(id, CFG.save.key, data);
+    } catch (e) {
+      if (noteApiLimit(e) || api.playerIsInGame(id)) throw e;
+      UNSAVED[p.dbId] = data;      // すでに抜けていて書けない。次に入ったときに渡す
+    }
     p.dirtyAt = 0;
   });
 }
@@ -1674,13 +1725,24 @@ function startBuild(id, only) {
   if (!keys.length) {
     return tell(id, only === "new" ? "未建築の部屋はありません。" : "エリア名: " + Object.keys(ROOMS).join(" / ") + " / new (未建築だけ) / duel-3 のような部屋名", COL.bad);
   }
+  // 近い順に回り、読み込む地形を減らす
+  const route = [];
+  let at = [0, 0];
+  while (route.length < keys.length) {
+    const next = keys.filter(function (k) { return route.indexOf(k) < 0; }).reduce(function (a, b) {
+      const d = function (k) { return Math.hypot(CFG.areas[k].origin[0] - at[0], CFG.areas[k].origin[2] - at[1]); };
+      return d(b) < d(a) ? b : a;
+    });
+    route.push(next);
+    at = [CFG.areas[next].origin[0], CFG.areas[next].origin[2]];
+  }
   // 戦闘中の人をロビーへ戻してから建てる
   for (const other of Object.keys(PL)) if (PL[other].mode) safe("buildKick", function () { toLobby(other); });
   if (keys.indexOf("lobby") >= 0) removeGroup("fixture");
   FIX.ready = false;       // 看板などは建築後に作り直す
   closeMenu(id);
-  BUILD = { by: id, keys: keys, k: 0, plans: 0, ops: null, i: 0, stall: 0, retry: 0, failed: {}, nextReport: 0.25 };
-  tell(id, "建築を開始します (" + keys.length + "エリア)。自動で各エリアの上空へ移動します。", COL.info);
+  BUILD = { by: id, keys: route, k: 0, view: null, wait: 0, rest: CFG.build.restTicks, plans: 0, ops: null, i: 0, stall: 0, retry: 0, failed: {}, nextReport: 0.25 };
+  tell(id, "建築を開始します (" + keys.length + "エリア)。自動で各エリアの上空へ移動します。" + (keys.length > 1 ? "約" + Math.ceil(keys.length * (CFG.build.restTicks + 40) / 1200) + "分かかります。" : ""), COL.info);
 }
 
 // 未建築の部屋があれば、管理者が入ったときに自動で全部建てる。失敗が続くときは繰り返さない
@@ -1707,11 +1769,16 @@ function buildTick() {
   const online = PL[b.by] && api.playerIsInGame(b.by);
   const area = b.keys[b.k];
   // チャンクはプレイヤーの周囲だけ読み込まれるので、建築者を対象エリアの上空に留める
-  if (online) {
-    const v = toWorld(area, [0, CFG.build.viewHeight, 0]);
-    api.setPosition(b.by, v[0], v[1], v[2]);
+  // 待ち時間のあいだは今の場所に留まり、前の地形が片付くのを待つ
+  const waiting = b.wait > 0;
+  if (waiting) b.wait--;
+  else if (b.k >= b.keys.length) return finishBuild(b, online);
+  else b.view = toWorld(area, [0, CFG.build.viewHeight, 0]);
+  if (online && b.view) {
+    api.setPosition(b.by, b.view[0], b.view[1], b.view[2]);
     api.setVelocity(b.by, 0, 0, 0);
   }
+  if (waiting) return;
   // 設計図は1tickに1エリアずつ作る。まとめて作ると処理時間の上限にかかることがある
   if (!b.ops) {
     if (++b.plans > 5) {
@@ -1751,6 +1818,7 @@ function buildTick() {
       b.i++;
       b.retry = 0;
     } catch (e) {
+      if (noteApiLimit(e)) return;       // 同じ工程からやり直す
       const half = /is the max/.test(String(e)) && splitOp(op);
       if (half) {                    // 上限が想定より小さいときは割って続ける
         b.ops.splice(b.i, 1, half[0], half[1]);
@@ -1778,22 +1846,23 @@ function nextArea(b, online) {
   b.k++;
   b.ops = null;
   b.i = b.stall = b.retry = b.plans = 0;
-  if (b.k >= b.keys.length) return finishBuild(b, online);
-  if (online && b.k / b.keys.length >= b.nextReport) {
+  b.wait = b.rest;
+  if (online && b.k < b.keys.length && b.k / b.keys.length >= b.nextReport) {
     tell(b.by, "建築 " + Math.floor(b.k / b.keys.length * 100) + "%", COL.dim);
     b.nextReport += 0.25;
   }
 }
 
 function finishBuild(b, online) {
+  const built = getBuilt(), failed = Object.keys(b.failed);
+  api.setLobbyDbValue(CFG.save.builtKey, JSON.stringify(built));
+  if (online) {
+    if (failed.length) autoBuildOff = true;
+    if (built.lobby) toLobby(b.by);
+    if (failed.length) tell(b.by, "未完了のエリア: " + failed.join(", ") + "。!buildworld new でやり直せます。", COL.bad);
+    else tell(b.by, "建築が完了しました。", COL.ok);
+  }
   BUILD = null;
-  const built = getBuilt();
-  const failed = Object.keys(b.failed);
-  if (!online) return;
-  if (failed.length) autoBuildOff = true;
-  if (built.lobby) toLobby(b.by);
-  if (failed.length) tell(b.by, "未完了のエリア: " + failed.join(", ") + "。!buildworld <エリア名> でやり直せます。", COL.bad);
-  else tell(b.by, "建築が完了しました。", COL.ok);
 }
 
 // ============================================================
@@ -2280,7 +2349,10 @@ function queueMenuMeshes(id, menu) {
   const block = function (name, size, pos, keep) {
     menu.jobs.push(function () {
       const e = makeMesh(group, "BloxdBlock", { blockName: name, size: size }, pos);
-      if (e === null) return menuCrowded(id);
+      if (e === null) {
+        menuCrowded(id);
+        return renderMenu(id);
+      }
       // 先に全員 (後から来る人も含む) へ非表示にしてから、本人だけ表示に戻す
       api.setTargetedPlayerSettingForEveryone(e, "canSee", false, true);
       api.setOtherEntitySettings(id, e, { canSee: true, canAttack: false });
@@ -2418,7 +2490,7 @@ function renderMenu(id) {
   const p = PL[id];
   if (!p || !p.menu) return;
   const menu = p.menu, page = currentPage(p), m = selectedMob(p);
-  if (menu.announce) {
+  if (!menu.ui && menu.announce) {   // 3D表示が出せないときだけ、チャットに一覧を出す
     menu.announce = false;
     tell(id, "--- " + page.title + " ---\n" + page.items.map(function (it, i) { return (it.look === "info" ? "" : (i + 1) + ": ") + it.label + (it.desc ? " - " + it.desc : ""); }).join("\n") +
       "\n0: " + (menu.page === "home" ? "閉じる" : "戻る"), COL.info);
@@ -2462,7 +2534,7 @@ function drawMenu(id) {
       });
     }
     const press = !!item && look !== "info";
-    set(e, { canSee: !!item, interactable: press, interactionPrompt: press ? item.label : null });
+    set(e, { canSee: !!item, interactable: press, interactionPrompt: press ? item.label + (item.desc ? " - " + item.desc : "") : null });
     set(ui.labels[i], {
       nameTagInfo: item
         ? tagInfo((look === "info" ? "" : (i === 9 ? 0 : i + 1) + ". ") + item.label, look === "info" ? COL.info : COL.white,
@@ -3289,6 +3361,7 @@ function bountyOf(streak) {
 function showBounty(id) {
   const bounty = bountyOf(PL[id].b ? PL[id].b.streak : 0);
   safe("bounty", function () {
+    if (!api.playerIsInGame(id)) return;
     api.setTargetedPlayerSettingForEveryone(id, "nameTagInfo", bounty ? {
       backgroundColor: "rgba(110, 10, 10, 0.85)",
       content: [{ str: api.getEntityName(id), style: { color: COL.gold, fontSize: "18px" } }],
@@ -3794,10 +3867,20 @@ function setupPlayer(id, joined) {
   updateBoard(id);
 }
 
-onPlayerJoin = (id) => { safe("join", function () { setupPlayer(id, true); }); };
+// API が止まっていて準備できなかった人は、secondTick でやり直す
+const JOINING = {};
+function trySetup(id, joined) {
+  if (joined) JOINING[id] = true;
+  if (!apiReady()) return;
+  safe("join", function () { setupPlayer(id, !!JOINING[id]); });
+  if (apiWait > 0) delete PL[id];
+  else delete JOINING[id];
+}
+onPlayerJoin = (id) => { trySetup(id, true); };
 
 onPlayerLeave = (id) => {
-  if (!PL[id]) return;
+  delete JOINING[id];
+  if (!PL[id] || !apiReady()) return;    // 止まっている間に抜けた人は secondTick が片付ける
   leaveMode(id, true);
   PL[id].show = null;
   removeGroup("capsule:" + id);
@@ -3809,7 +3892,7 @@ onPlayerLeave = (id) => {
 function secondTick() {
   const now = api.now();
   // World Code を保存し直した直後は onPlayerJoin が来ないことがあるので、ここでも拾う
-  for (const id of api.getPlayerIds()) if (!PL[id]) safe("late", function () { setupPlayer(id, false); });
+  for (const id of api.getPlayerIds()) if (!PL[id]) trySetup(id, false);
   for (const id of Object.keys(PL)) {
     safe("second", function () {
       const p = PL[id];
@@ -3842,6 +3925,22 @@ function secondTick() {
 }
 
 tick = (ms) => {
+  if (apiWait > 0) {
+    apiWait--;
+    missedLeave = true;
+    return;
+  }
+  if (!apiReady()) return;
+  try {
+    if (missedLeave) for (const id of Object.keys(PL)) if (!api.playerIsInGame(id)) onPlayerLeave(id);
+    missedLeave = false;
+    runTick(ms);
+  } catch (e) {
+    if (!noteApiLimit(e)) throw e;
+  }
+};
+
+function runTick(ms) {
   tickCount++;
   const now = api.now();
   if (tickCount === 1) {      // 起動直後: 前回の残りを片付ける
@@ -3852,7 +3951,10 @@ tick = (ms) => {
   const due = [];
   for (let i = TIMERS.length - 1; i >= 0; i--) if (TIMERS[i].at <= now) due.unshift(TIMERS.splice(i, 1)[0]);
   due.sort(function (a, b) { return a.at - b.at; });
-  for (const t of due) safe("timer", t.fn);
+  for (const t of due) {
+    if (apiWait > 0) TIMERS.push(t);
+    else safe("timer", t.fn);
+  }
   if (BUILD) safe("build", buildTick);
   safe("showTick", showTick);
   for (const id in PL) if (PL[id].menu && PL[id].menu.jobs.length) runMenuJobs(id);
@@ -3862,13 +3964,13 @@ tick = (ms) => {
   if (tickCount % CFG.battle.aiEveryTicks === 0) safe("battle", battleTick);
   if (tickCount % 10 === 0) for (const id in PL) if (PL[id].b) updateHud(id);
   if (tickCount % 20 === 0) safe("secondTick", secondTick);
-};
+}
 
 onPlayerChat = (id, message) => {
   if (safe("chat", function () { return handleChat(id, message); })) return false;
 };
 
-onPlayerAltAction = (id, x, y, z, block, targetEId) => {
+onPlayerAltAction = guarded(undefined, (id, x, y, z, block, targetEId) => {
   const p = PL[id];
   if (!p) return;
   // 押しっぱなしは 50〜150ms ごとに届くため、連続した入力は最初の1回だけ通す
@@ -3899,18 +4001,18 @@ onPlayerAltAction = (id, x, y, z, block, targetEId) => {
     const dir = api.getPlayerFacingInfo(id).dir;
     if (dir[0] * p.menu.f[0] + dir[2] * p.menu.f[1] < 0.5) closeMenu(id);
   });
-};
+});
 
 onPlayerBoughtShopItem = (id, category, key) => {
   if (PL[id]) safe("shopBuy", function () { handleShopBuy(id, category, key); });
 };
 
-onBlockStandStart = (id, x, y, z) => {
+onBlockStandStart = guarded(undefined, (id, x, y, z) => {
   const p = PL[id];
   if (!p || p.mode || (BUILD && BUILD.by === id)) return;
   const gate = gateAt(x, y, z);
   if (gate) safe("gate", function () { useGate(id, gate.mode); });
-};
+});
 
 function mayHurt(attacker, victim) {
   const h = playerMode(attacker);
@@ -3918,16 +4020,16 @@ function mayHurt(attacker, victim) {
     safe("allowDamage", function () { return h.allowDamage(attacker, victim); }));
 }
 
-onPlayerDamagingOtherPlayer = (attacker, victim) => {
+onPlayerDamagingOtherPlayer = guarded("preventDamage", (attacker, victim) => {
   if (!mayHurt(attacker, victim)) return "preventDamage";
   noteHit(victim, attacker, attacker);
   if (PL[attacker].b) {
     PL[attacker].b.safeUntil = 0;      // 攻撃したら出現直後の保護は終わり
     setFocus(attacker, victim);
   }
-};
+});
 
-onPlayerDamagingMob = (id, mobId, damage) => {
+onPlayerDamagingMob = guarded("preventDamage", (id, mobId, damage) => {
   if (MODELS[mobId]) return "preventDamage";
   const u = UNITS[mobId];
   if (!u) return;
@@ -3937,21 +4039,21 @@ onPlayerDamagingMob = (id, mobId, damage) => {
   if (u.kind === "foe") return;
   setFocus(u.owner, id);
   return Math.max(1, Math.round(damage * u.takenMul));
-};
+});
 
 // 召喚モブの攻撃は strike() だけが行う。本家AIの攻撃は二重になるので止める
 onMobDamagingPlayer = (mobId) => {
   if (MODELS[mobId] || (UNITS[mobId] && !striking)) return "preventDamage";
 };
 
-onMobDamagingOtherMob = (attacker, victim, damage) => {
+onMobDamagingOtherMob = guarded("preventDamage", (attacker, victim, damage) => {
   if (MODELS[attacker] || MODELS[victim]) return "preventDamage";
   const v = UNITS[victim];
   if (!v && !UNITS[attacker]) return;
   if (!striking || !v) return "preventDamage";
   v.hurtAt = api.now();
   if (v.kind === "ally") return Math.max(1, Math.round(damage * v.takenMul));
-};
+});
 
 onPlayerKilledMob = (id, mobId) => {
   if (!UNITS[mobId]) return;
